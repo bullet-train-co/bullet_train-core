@@ -13,6 +13,10 @@ en:
       update: Update Endpoint
       destroy: Remove Endpoint
       rotate_secret: Rotate Secret
+      rotate_secret_and_revoke: Rotate Secret and Revoke Old One
+      rollback_secret: Restore Previous Secret
+      revoke_previous_secret: Stop Using Previous Secret
+      upgrade_signature: Upgrade to Current Signature
       shorthand:
         edit: Settings
         destroy: Delete
@@ -23,7 +27,18 @@ en:
         rotate_secret: >
           Are you sure you want to rotate the secret of the endpoint %{endpoint_name}?
           Your webhook event verification system will need to start handling the new secret.
+        rotate_secret_and_revoke: >
+          Are you sure you want to rotate the secret of the endpoint %{endpoint_name} and stop signing with the old one now?
+          Webhooks will fail verification until your receiver uses the new secret. Use this if the old secret leaked.
+        rollback_secret: >
+          Restore the previous secret of %{endpoint_name}? The newer secret keeps working until the overlap ends.
+        revoke_previous_secret: >
+          Stop signing webhooks to %{endpoint_name} with the previous secret? Receivers still using it will reject webhooks.
         deactivate: Are you sure you want to deactivate %{endpoint_name}? This will prevent webhooks from being sent to this endpoint.
+        upgrade_signature: >
+          Upgrade %{endpoint_name} to the current signature? Update your receiver to verify the current signature
+          first: from now on every webhook to this endpoint, including retries, uses only the current signature, and
+          receivers that only check the legacy signature will reject them. This can't be undone.
     fields: &fields
       id:
         _: &id Endpoint ID
@@ -86,10 +101,63 @@ en:
         label: *webhook_secret
         heading: *webhook_secret
         api_description: |
-          Each webhook endpoint has a rollable secret. If you create your endpoints programmatically
-          via the API, the secret is only shown after creating the endpoint. If you missed to store
-          it, you will need to look it up on the app's UI endpoint show or index pages.
-        truncation_with_instructions: ... (use button below to rotate)
+          Each webhook endpoint has a rollable secret. It is returned only once: in the response that
+          creates the endpoint and in the response that rotates its secret. Afterwards only
+          `webhook_secret_last4` is returned. If you lose the secret, rotate it.
+        shown_once: >
+          Copy this secret now and store it with your receiver. It won't be shown again; afterwards
+          only its last 4 characters are shown.
+        masked: >
+          For security, a secret is shown only once, right after it's created or rotated. If you've
+          lost it, rotate the secret and update your receiver.
+
+      webhook_secret_last4:
+        _: &webhook_secret_last4 Webhook Secret Ends With
+        label: *webhook_secret_last4
+        heading: *webhook_secret_last4
+        api_title: *webhook_secret_last4
+        api_description: The last 4 characters of the webhook secret, to identify it without revealing it.
+
+      signature_method:
+        _: &signature_method Signature
+        label: *signature_method
+        heading: *signature_method
+        api_title: *signature_method
+        api_description: >
+          Read-only. "current" for endpoints signed with the current signature (every endpoint created on this
+          version or later), "legacy" for older endpoints, which keep the legacy signature until upgraded with
+          POST /api/v1/webhooks/outgoing/endpoints/:id/upgrade_signature. The upgrade can't be undone.
+
+      signature_upgraded_at:
+        _: &signature_upgraded_at Signature Upgraded At
+        label: *signature_upgraded_at
+        heading: *signature_upgraded_at
+        api_title: *signature_upgraded_at
+        api_description: When a legacy endpoint was upgraded to the current signature, if it was.
+
+      signature_version:
+        _: &signature_version Signature
+        label: *signature_version
+        heading: *signature_version
+        options:
+          current: Current
+          legacy: Legacy
+        help:
+          current: Webhooks to this endpoint use the current signature.
+          legacy: >
+            This endpoint was created before the current signature and still uses the legacy signature, so existing
+            receivers keep working. Once your receiver verifies the current signature, you can upgrade it. Upgrading
+            can't be undone.
+
+      webhook_secret_rotated_at:
+        _: &webhook_secret_rotated_at Secret Last Rotated
+        label: *webhook_secret_rotated_at
+        heading: *webhook_secret_rotated_at
+
+      previous_webhook_secret_expires_at:
+        _: &previous_webhook_secret_expires_at Previous Secret Accepted Until
+        label: *previous_webhook_secret_expires_at
+        heading: *previous_webhook_secret_expires_at
 
       deactivation_limit_reached_at:
         _: &deactivation_limit_reached_at Deactivation Limit Reached At
@@ -175,8 +243,13 @@ en:
       updated: Endpoint was successfully updated.
       destroyed: Endpoint was successfully destroyed.
       secret_rotated: Endpoint's webhook secret successfully rotated.
+      secret_rolled_back: Endpoint's previous webhook secret was restored.
+      secret_rollback_unavailable: There is no previous secret to restore, or its overlap has ended.
+      previous_secret_revoked: Webhooks to this endpoint are no longer signed with the previous secret.
       activated: Endpoint was successfully activated.
       deactivated: Endpoint was successfully deactivated.
+      signature_upgraded: Endpoint now uses the current signature.
+      signature_already_current: Endpoint already uses the current signature.
       activation_failed: Failed to activate endpoint.
       deactivation_failed: Failed to deactivate endpoint.
   account:
@@ -184,6 +257,16 @@ en:
       outgoing:
         endpoints: *endpoints
   activerecord:
+    errors:
+      models:
+        webhooks/outgoing/endpoint:
+          attributes:
+            url:
+              invalid_uri: is not a valid uri
+              not_allowed_uri: is not an allowed uri
+              unresolvable_uri: could not be resolved
+            event_type_ids:
+              unknown_event_types: "include event types that don't exist: %{event_types}"
     attributes:
       webhooks/outgoing/endpoint:
         name: *name

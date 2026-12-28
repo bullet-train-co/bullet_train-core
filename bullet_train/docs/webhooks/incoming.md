@@ -16,6 +16,17 @@ In order to verify signatures both sides need to have a shared secret. In the ap
 
 For purposes of this example we'll assume that the shared secret is accessible to the receiving app as `ENV["BULLET_TRAIN_WEBHOOK_SECRET"]`.
 
+### Which signature to verify
+
+Bullet Train sends one `<ns>-Signature` header (the namespace defaults to `X-Webhook-Bullet-Train`), plus `<ns>-Timestamp` and `<ns>-Id`. Its value depends on the sending endpoint:
+
+- **Current signature** (all endpoints created on recent versions): `v2=<hex>` values, comma separated. Each is the hex HMAC-SHA256, with the shared secret, of `"#{<ns>-Id}.#{<ns>-Timestamp}.#{raw body}"`. Accept the request if any value matches; during a secret rotation there is one per active secret.
+- **Legacy signature** (endpoints created earlier and not upgraded): a bare 64-character hex HMAC-SHA256 of `"#{<ns>-Timestamp}.#{raw body}"`. Supported permanently.
+
+`Signature.verify_request` below handles both. Pass `require_current_signature: true` to accept only the current signature. Also reject timestamps more than 600 seconds old or more than 60 seconds in the future (see "Replay protection" in the outgoing webhooks docs), and deduplicate on `<ns>-Id`, for example with `replay_store: Rails.cache`.
+
+A receiver for a legacy endpoint should start accepting the current signature (for example by switching to `verify_request`) **before** the sender upgrades that endpoint, because the upgrade can't be undone.
+
 ### Bullet Train apps receiving webhooks from another Bullet Train app
 
 In this case you can make direct use of the `BulletTrain::OutgoingWebhooks::Signature` class that comes with your Bullet Train installation.
@@ -32,7 +43,8 @@ Then open `app/controllers/webhooks/incoming/other_bullet_train_app_webhooks_con
 before_action :verify_authenticity, only: [:create]
 
 def verify_authenticity
-  unless BulletTrain::OutgoingWebhooks::Signature.verify_request(request, ENV["BULLET_TRAIN_WEBHOOK_SECRET"])
+  # Accepts the current and the legacy signature; add `require_current_signature: true` to accept only the current one.
+  unless BulletTrain::OutgoingWebhooks::Signature.verify_request(request, ENV["BULLET_TRAIN_WEBHOOK_SECRET"], replay_store: Rails.cache)
     # Respond with an error code and message that you usually have for non-existent endpoints.
     render json: {error: "Not found"}, status: :not_found
   end
@@ -64,7 +76,7 @@ end
 
 ## Other apps receiving webhooks from a Bullet Train app
 
-Apps in other languages and frameworks will need to port the code from `bullet_train-core/bullet_train-outgoing_webhooks/lib/bullet_train/outgoing_webhooks/signature.rb` in this particular language/framework similarly to how it's described in the previous section for Rails apps. You would need to provide the verification code to your users or ask them to take the example of the `signature.rb` Ruby code. If you do so, please let us know so we can add more tried and tested examples here.
+Apps in other languages and frameworks should verify the current signature as described in "Which signature to verify" above. They will need to port the code from `bullet_train-core/bullet_train-outgoing_webhooks/lib/bullet_train/outgoing_webhooks/signature.rb` in this particular language/framework similarly to how it's described in the previous section for Rails apps. You would need to provide the verification code to your users or ask them to take the example of the `signature.rb` Ruby code. If you do so, please let us know so we can add more tried and tested examples here.
 
 ## Other, less secure, ways to verify authenticity
 

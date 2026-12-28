@@ -1,9 +1,15 @@
 default:
   models:
     Team: read
+    Webhooks::Outgoing::Event: read
+    Webhooks::Outgoing::Delivery: read
+    Webhooks::Outgoing::DeliveryAttempt: read
     Membership:
       - read
       - search
+    # Mirrors the starter app: every team member can manage endpoints. See "Restricting endpoint management to admins"
+    # in bullet_train/docs/webhooks/outgoing.md.
+    Webhooks::Outgoing::Endpoint: manage
 
 crud_role:
   models:
@@ -33,4 +39,12 @@ admin:
     Team: manage
     Membership: manage
     Webhooks::Outgoing::Endpoint: manage
+    Webhooks::Outgoing::Delivery: read
     Scaffolding::AbsolutelyAbstract::CreativeConcept: manage
+
+# More than apps usually grant on deliveries, to check the delivery pages offer only actions that have routes.
+webhooks_manager:
+  models:
+    Webhooks::Outgoing::Endpoint: manage
+    Webhooks::Outgoing::Delivery: manage
+    Webhooks::Outgoing::DeliveryAttempt: manage

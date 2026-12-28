@@ -1,0 +1,6 @@
+<%# Read-only: "Current" or "Legacy". New endpoints always use the current signature; see Endpoint#upgrade_signature!. %>
+<% label = endpoint.legacy_signature? ? 'legacy' : 'current' %>
+<%= render 'shared/attributes/attribute', object: endpoint, attribute: :signature_version do %>
+  <%= t("webhooks/outgoing/endpoints.fields.signature_version.options.#{label}") %>
+<% end %>
+<p class="text-xs"><%= t("webhooks/outgoing/endpoints.fields.signature_version.help.#{label}") %></p>

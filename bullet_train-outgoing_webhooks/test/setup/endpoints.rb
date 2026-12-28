@@ -24,6 +24,35 @@ module EndpointsControllerHooks
     @endpoint = Team.first.webhooks_outgoing_endpoints.find(params[:id])
     super
   end
+
+  def activate
+    @endpoint = Team.first.webhooks_outgoing_endpoints.find(params[:id])
+    super
+  end
+
+  def deactivate
+    @endpoint = Team.first.webhooks_outgoing_endpoints.find(params[:id])
+    super
+  end
+
+  def rotate_secret
+    @endpoint = Team.first.webhooks_outgoing_endpoints.find(params[:id])
+    super
+  end
+
+  def upgrade_signature
+    @endpoint = Team.first.webhooks_outgoing_endpoints.find(params[:id])
+    super
+  end
+
+  # The dummy API has no authentication or abilities; the real API checks `can?(:edit, endpoint)` here.
+  def current_user
+    nil
+  end
+
+  def authorize!(*)
+    true
+  end
 end
 
 Api::V1::Webhooks::Outgoing::EndpointsController.prepend EndpointsControllerHooks

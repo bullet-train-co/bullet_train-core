@@ -49,11 +49,12 @@ module Teams::Base
   end
 
   def primary_contact
-    admin_users.min { |user| user.created_at }
+    admin_users.min_by(&:created_at)
   end
 
+  # nil for a team without admins.
   def formatted_email_address
-    primary_contact.email
+    primary_contact&.email
   end
 
   def invalidate_caches

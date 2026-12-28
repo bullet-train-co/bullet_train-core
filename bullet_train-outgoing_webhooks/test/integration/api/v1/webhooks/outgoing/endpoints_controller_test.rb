@@ -62,10 +62,61 @@ class Api::V1::Webhooks::Outgoing::EndpointsControllerTest < ActionDispatch::Int
     assert response.parsed_body["webhook_secret"].nil?
   end
 
-  test "webhook_secret is not shown in the API on show" do
+  test "webhook_secret is not shown in the API on show or index, only its last 4 characters" do
     endpoint = Webhooks::Outgoing::Endpoint.last
     get api_v1_webhooks_outgoing_endpoint_path(endpoint.id)
     assert response.parsed_body["webhook_secret"].nil?
+    assert_equal endpoint.webhook_secret.last(4), response.parsed_body["webhook_secret_last4"]
+
+    get api_v1_team_webhooks_outgoing_endpoints_path(team_id: @team.id)
+    assert_not_includes response.body, endpoint.webhook_secret
+  end
+
+  test "rotating through the API returns the new secret once" do
+    old_secret = @endpoint.webhook_secret
+    post rotate_secret_api_v1_webhooks_outgoing_endpoint_path(@endpoint.id), as: :json
+
+    assert_response :success
+    new_secret = @endpoint.reload.webhook_secret
+    assert_not_equal old_secret, new_secret
+    assert_equal new_secret, response.parsed_body["webhook_secret"]
+    assert_equal new_secret.last(4), response.parsed_body["webhook_secret_last4"]
+
+    get api_v1_webhooks_outgoing_endpoint_path(@endpoint.id)
+    assert_not_includes response.body, new_secret
+  end
+
+  test "creating an endpoint with an event type that doesn't exist is refused" do
+    assert_no_difference -> { Webhooks::Outgoing::Endpoint.count } do
+      post api_v1_team_webhooks_outgoing_endpoints_path(team_id: 1),
+        params: {webhooks_outgoing_endpoint: {name: "Ahoy!", url: "http://example.com/webhook", event_type_ids: ["no-such-thing.created"]}}, as: :json
+    end
+
+    assert_response :unprocessable_entity
+    assert_match "no-such-thing.created", response.parsed_body["event_type_ids"].to_sentence
+  end
+
+  test "deactivating and activating through the API works like the buttons on the endpoint's page" do
+    post deactivate_api_v1_webhooks_outgoing_endpoint_path(@endpoint.id), as: :json
+
+    assert_response :success
+    assert @endpoint.reload.deactivated?
+    assert_equal @endpoint.deactivated_at.as_json, response.parsed_body["deactivated_at"]
+
+    # Failure tracking from before the deactivation starts over, so the endpoint gets a full grace period again.
+    @endpoint.update_columns(consecutive_failed_deliveries: 50, deactivation_limit_reached_at: 4.days.ago)
+    post activate_api_v1_webhooks_outgoing_endpoint_path(@endpoint.id), as: :json
+
+    assert_response :success
+    @endpoint.reload
+    assert @endpoint.active?
+    assert_equal [0, nil], [@endpoint.consecutive_failed_deliveries, @endpoint.deactivation_limit_reached_at]
+    assert_nil response.parsed_body["deactivated_at"]
+
+    # Doing either twice succeeds without a change.
+    post activate_api_v1_webhooks_outgoing_endpoint_path(@endpoint.id), as: :json
+    assert_response :success
+    assert @endpoint.reload.active?
   end
 
   test "updates an endpoint" do
@@ -110,5 +161,31 @@ class Api::V1::Webhooks::Outgoing::EndpointsControllerTest < ActionDispatch::Int
     end
 
     assert_response :success
+  end
+
+  test "API create ignores a crafted signature_version and returns the current method" do
+    post api_v1_team_webhooks_outgoing_endpoints_path(team_id: @team.id),
+      params: {webhooks_outgoing_endpoint: {name: "Ahoy!", url: "http://example.com/webhook", signature_version: "legacy", signature_method: "legacy"}}, as: :json
+
+    assert_response :success
+    assert_equal "current", response.parsed_body["signature_method"]
+    assert_equal "v2", Webhooks::Outgoing::Endpoint.find(response.parsed_body["id"]).signature_version
+    assert_not_includes response.body.downcase, "v1"
+  end
+
+  test "API update can't change the signature method, and upgrade is one-way" do
+    Webhooks::Outgoing::Endpoint.where(id: @endpoint.id).update_all(signature_version: "legacy")
+
+    patch api_v1_webhooks_outgoing_endpoint_path(@endpoint.id), params: {webhooks_outgoing_endpoint: {name: "x", signature_version: "v2"}}, as: :json
+    assert_equal "legacy", response.parsed_body["signature_method"]
+
+    post upgrade_signature_api_v1_webhooks_outgoing_endpoint_path(@endpoint.id), as: :json
+    assert_response :success
+    assert_equal "current", response.parsed_body["signature_method"]
+    assert response.parsed_body["signature_upgraded_at"].present?
+    assert_nil response.parsed_body["webhook_secret"]
+
+    patch api_v1_webhooks_outgoing_endpoint_path(@endpoint.id), params: {webhooks_outgoing_endpoint: {signature_version: "legacy"}}, as: :json
+    assert_equal "v2", @endpoint.reload.signature_version
   end
 end

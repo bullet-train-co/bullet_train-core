@@ -27,7 +27,7 @@
               <tr data-id="<%= endpoint.id %>">
                 <td><%= render 'shared/attributes/text', attribute: :name, url: [:account, endpoint] %></td>
                 <td><%= render 'shared/attributes/code', attribute: :url %></td>
-                <td><%= render 'shared/attributes/code', attribute: :webhook_secret, secret: true %></td>
+                <td><%= render 'account/webhooks/outgoing/endpoints/webhook_secret', endpoint: endpoint, visibility: :masked %></td>
                 <td>
                   <% if endpoint.active? %>
                     <%= t('.status.active') %>

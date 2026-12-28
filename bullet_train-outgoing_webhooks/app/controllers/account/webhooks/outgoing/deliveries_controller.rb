@@ -11,6 +11,7 @@ class Account::Webhooks::Outgoing::DeliveriesController < Account::ApplicationCo
   # GET /account/webhooks/outgoing/deliveries/:id
   # GET /account/webhooks/outgoing/deliveries/:id.json
   def show
+    @delivery.delivery_attempts.load
   end
 
   # GET /account/webhooks/outgoing/endpoints/:endpoint_id/deliveries/new
@@ -56,6 +57,29 @@ class Account::Webhooks::Outgoing::DeliveriesController < Account::ApplicationCo
     respond_to do |format|
       format.html { redirect_to [:account, @endpoint, :deliveries], notice: I18n.t("webhooks/outgoing/deliveries.notifications.destroyed") }
       format.json { head :no_content }
+    end
+  end
+
+  # POST /account/webhooks/outgoing/deliveries/:id/redeliver
+  # POST /account/webhooks/outgoing/deliveries/:id/redeliver.json
+  # Redelivering sends traffic to the receiver, so it needs permission to update the endpoint, not just to read the
+  # delivery.
+  def redeliver
+    @delivery = Webhooks::Outgoing::Delivery.accessible_by(current_ability).find(params[:id])
+    @endpoint = @delivery.endpoint
+    authorize! :update, @endpoint
+
+    # The form sends the attempt count it was rendered with, so a double-click or a stale page sends at most once.
+    # A count that isn't a number is treated like a stale page.
+    expected_attempt_count = Integer(params.require(:attempt_count).to_s, 10, exception: false)
+    result = @delivery.redeliver(expected_attempt_count: expected_attempt_count)
+
+    respond_to do |format|
+      format.html do
+        flash_type = (result == :queued) ? :notice : :alert
+        redirect_to [:account, @delivery], flash_type => I18n.t("webhooks/outgoing/deliveries.notifications.redelivery.#{result}")
+      end
+      format.json { render json: {result: result}, status: (result == :queued) ? :accepted : :conflict }
     end
   end
 

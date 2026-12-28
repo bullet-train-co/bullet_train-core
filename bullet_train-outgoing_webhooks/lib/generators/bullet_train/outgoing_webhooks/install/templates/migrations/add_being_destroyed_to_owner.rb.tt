@@ -1,0 +1,5 @@
+class <%= migration_class_name %> < ActiveRecord::Migration[<%= migration_version_for 6.0 %>]
+  def change
+    add_column :<%= parent_table %>, :being_destroyed, :boolean
+  end
+end

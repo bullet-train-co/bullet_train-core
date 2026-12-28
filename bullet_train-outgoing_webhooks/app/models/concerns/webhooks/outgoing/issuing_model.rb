@@ -52,12 +52,20 @@ module Webhooks::Outgoing::IssuingModel
       webhook = send(BulletTrain::OutgoingWebhooks.parent_association).webhooks_outgoing_events.create(
         event_type_id: event_type.id,
         subject: self,
-        data: api_attributes(api_version),
+        data: outgoing_webhook_data(api_version),
         api_version: api_version
       )
 
       webhook.deliver
     end
+  end
+
+  # The event's `data`. Bullet Train apps serialize with the API's Jbuilder views (`api_attributes`, from
+  # bullet_train-api). Other apps define this method on each model that issues webhooks, so a payload never
+  # includes a column, such as a password digest or a token, that the model didn't choose to send.
+  def outgoing_webhook_data(api_version)
+    return api_attributes(api_version) if respond_to?(:api_attributes)
+    raise NotImplementedError, "#{self.class.name} must define `outgoing_webhook_data(api_version)` to choose what its webhooks send"
   end
 
   def generate_created_webhook

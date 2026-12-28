@@ -33,7 +33,7 @@ class Account::Webhooks::Outgoing::EndpointsControllerTest < ActionDispatch::Int
 
     post "/account/webhooks/outgoing/endpoints/#{@endpoint.id}/activate"
 
-    assert_redirected_to "/account/teams/#{@team.id}/webhooks/outgoing/endpoints"
+    assert_redirected_to "/account/teams/#{@team.to_param}/webhooks/outgoing/endpoints"
     assert @endpoint.reload.active?
     assert_nil @endpoint.deactivation_limit_reached_at
     assert_equal 0, @endpoint.consecutive_failed_deliveries
@@ -47,9 +47,37 @@ class Account::Webhooks::Outgoing::EndpointsControllerTest < ActionDispatch::Int
 
     delete "/account/webhooks/outgoing/endpoints/#{@endpoint.id}/deactivate"
 
-    assert_redirected_to "/account/teams/#{@team.id}/webhooks/outgoing/endpoints"
+    assert_redirected_to "/account/teams/#{@team.to_param}/webhooks/outgoing/endpoints"
     assert_not @endpoint.reload.active?
     assert_not_nil @endpoint.deactivated_at
     assert_equal @endpoint.deactivation_limit_reached_at, time
+  end
+
+  # The form offers the API versions when there is more than one.
+  test "create keeps the API version chosen in the form" do
+    I18n.backend.store_translations(:en, "webhooks/outgoing/endpoints": {fields: {api_version: {options: {2 => "V2"}}}})
+
+    post "/account/teams/#{@team.id}/webhooks/outgoing/endpoints", params: {webhooks_outgoing_endpoint: {name: "On V1", url: "https://example.com/v1", api_version: "1"}}
+
+    assert_equal 1, @team.webhooks_outgoing_endpoints.find_by!(name: "On V1").api_version
+  ensure
+    I18n.reload!
+  end
+
+  test "deactivate, activate and rotate_secret work when the stored URL is no longer allowed" do
+    @endpoint.update_column(:url, "http://127.0.0.1:6379/")
+    old_secret = @endpoint.webhook_secret
+
+    delete "/account/webhooks/outgoing/endpoints/#{@endpoint.id}/deactivate"
+    assert_redirected_to "/account/teams/#{@team.id}/webhooks/outgoing/endpoints"
+    assert @endpoint.reload.deactivated?
+
+    post "/account/webhooks/outgoing/endpoints/#{@endpoint.id}/activate"
+    assert_redirected_to "/account/teams/#{@team.id}/webhooks/outgoing/endpoints"
+    assert @endpoint.reload.active?
+
+    post "/account/webhooks/outgoing/endpoints/#{@endpoint.id}/rotate_secret"
+    assert_redirected_to "/account/webhooks/outgoing/endpoints/#{@endpoint.id}"
+    assert_not_equal old_secret, @endpoint.reload.webhook_secret
   end
 end
