@@ -1,8 +1,8 @@
 # Webhook Secrets
 
-Each endpoint has a secret that signs its deliveries. Anyone who has it can forge webhooks to that endpoint, so the package treats it like a password.
+Each endpoint has a secret that signs its deliveries. Anyone who has it can forge webhooks to that endpoint, so Bullet Train Outgoing Webhooks treats it like a password.
 
-## What This Package Does
+## What Bullet Train Outgoing Webhooks Does
 - **Shows a secret once.** The full secret appears right after an endpoint is created or its secret is rotated, in the UI and in the API response. After that, everyone sees only its last 4 characters. There is no way to reveal a secret again: someone who lost theirs rotates it.
 - **Authorizes rotation.** Rotating a secret needs `manage` on the endpoint.
 - **Rotates without downtime.** After a rotation, the previous secret stays valid for 24 hours, so a receiver can switch secrets without rejecting webhooks.

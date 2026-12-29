@@ -1,8 +1,8 @@
 # Destination Security
 
-Your users choose the URLs your servers call. Without checks, an endpoint's URL could point at your internal network or at your cloud provider's metadata service, an attack known as server-side request forgery (SSRF). The package checks an endpoint's URL when it is saved, and again before every delivery attempt. The checks are always on.
+Your users choose the URLs your servers call. Without checks, an endpoint's URL could point at your internal network or at your cloud provider's metadata service, an attack known as server-side request forgery (SSRF). Bullet Train Outgoing Webhooks checks an endpoint's URL when it is saved, and again before every delivery attempt. The checks are always on.
 
-## What This Package Does
+## What Bullet Train Outgoing Webhooks Does
 - Allows only `https` in production. `http` is also allowed in development and test.
 - Allows only ports 80 and 443.
 - Rejects URLs that contain a username or password.
