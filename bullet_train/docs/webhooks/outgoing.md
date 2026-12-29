@@ -32,22 +32,22 @@ Webhooks are delivered asynchronously in a background job by default. If the res
 
 In addition:
 
-- Deliveries run on their own `webhooks` queue, with a time limit on every attempt.
-- Your users can redeliver a webhook that wasn't delivered.
-- Old delivery history is pruned, once you schedule the cleanup.
+- Deliveries run on [their own `webhooks` queue](/docs/webhooks/outgoing/delivery#queues), with [a time limit on every attempt](/docs/webhooks/outgoing/delivery#time-and-size-limits).
+- Your users can [redeliver a webhook](/docs/webhooks/outgoing/delivery#manual-redelivery) that wasn't delivered.
+- [Old delivery history is pruned](/docs/webhooks/outgoing/delivery#delivery-history-retention), once you schedule the cleanup.
 
 See [Delivery](/docs/webhooks/outgoing/delivery.md).
 
 ## Security
 - **Signatures.** Every request is signed, so receivers can verify that it came from your application. See [Signatures](/docs/webhooks/outgoing/signatures.md).
-- **Secrets.** An endpoint's secret is shown once, can be rotated without interrupting deliveries, and can be encrypted at rest. See [Webhook Secrets](/docs/webhooks/outgoing/secrets.md).
+- **Secrets.** An endpoint's secret is shown once, can be [rotated](/docs/webhooks/outgoing/secrets#rotating-a-secret) without interrupting deliveries, and can be [encrypted at rest](/docs/webhooks/outgoing/secrets#encryption-at-rest). See [Webhook Secrets](/docs/webhooks/outgoing/secrets.md).
 - **Destinations.** Your users choose the URLs your servers call, so webhooks are only delivered to public addresses. See [Destination Security](/docs/webhooks/outgoing/destination-security.md).
 
 ## Endpoint Deactivation
 Endpoints whose deliveries keep failing are deactivated, after their team is warned by email. See [Endpoint Deactivation](/docs/webhooks/outgoing/endpoint-deactivation.md).
 
 ## Permissions
-What your users can do with webhooks follows their roles. The starter application gives every team member `manage` on `Webhooks::Outgoing::Endpoint`, so anyone on a team can create endpoints, see a new secret, rotate secrets and redeliver webhooks. To leave that to admins, change `config/models/roles.yml`:
+What your users can do with webhooks follows their roles. The starter application gives every team member `manage` on `Webhooks::Outgoing::Endpoint`, so anyone on a team can create endpoints, see a new secret, [rotate secrets](/docs/webhooks/outgoing/secrets#rotating-a-secret) and [redeliver webhooks](/docs/webhooks/outgoing/delivery#manual-redelivery). To leave that to admins, change `config/models/roles.yml`:
 
 ```yaml
 default:
