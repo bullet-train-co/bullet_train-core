@@ -22,7 +22,7 @@ New endpoints use the current signature. Endpoints created before it existed kee
 To move an endpoint to the current signature, use **Upgrade to Current Signature** on its page, or `POST /api/v1/webhooks/outgoing/endpoints/:id/upgrade_signature`. Update the receiver first, because an upgrade can't be undone.
 
 ## Verifying
-In Ruby, `BulletTrain::OutgoingWebhooks::Signature.verify_request(request, secret)` verifies either method. [Incoming Webhooks](/docs/webhooks/incoming.md) shows how a receiving application uses it. Receivers in other languages can port [`signature.rb`](https://github.com/bullet-train-co/bullet_train-core/blob/main/bullet_train-outgoing_webhooks/lib/bullet_train/outgoing_webhooks/signature.rb).
+In Ruby, `BulletTrain::OutgoingWebhooks::Signature.verify_request(request, secret)` verifies either method. Receivers in other languages can port [`signature.rb`](https://github.com/bullet-train-co/bullet_train-core/blob/main/bullet_train-outgoing_webhooks/lib/bullet_train/outgoing_webhooks/signature.rb).
 
 A receiver should also:
 
