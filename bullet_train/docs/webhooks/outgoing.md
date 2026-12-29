@@ -28,7 +28,7 @@ payment.generate_webhook(:succeeded)
 A webhook's `data` is its subject's API serialization, so webhooks carry the same attributes as your REST API. To send something else, define `outgoing_webhook_data(api_version)` on the model.
 
 ## Delivery
-Webhooks are delivered asynchronously in a background job by default. If the resulting HTTP request results in a status code other than those in the 2XX series, it will be considered a failed attempt and delivery will be reattempted a number of times.
+Webhooks are [delivered asynchronously in a background job](/docs/webhooks/outgoing/delivery.md) by default. If the resulting HTTP request results in a status code other than those in the 2XX series, it will be considered a failed attempt and delivery will be reattempted a number of times.
 
 In addition:
 
@@ -36,15 +36,13 @@ In addition:
 - Your users can [redeliver a webhook](/docs/webhooks/outgoing/delivery#manual-redelivery) that wasn't delivered.
 - [Old delivery history is pruned](/docs/webhooks/outgoing/delivery#delivery-history-retention), once you schedule the cleanup.
 
-See [Delivery](/docs/webhooks/outgoing/delivery.md).
-
 ## Security
-- **Signatures.** Every request is signed, so receivers can verify that it came from your application. See [Signatures](/docs/webhooks/outgoing/signatures.md).
-- **Secrets.** An endpoint's secret is shown once, can be [rotated](/docs/webhooks/outgoing/secrets#rotating-a-secret) without interrupting deliveries, and can be [encrypted at rest](/docs/webhooks/outgoing/secrets#encryption-at-rest). See [Webhook Secrets](/docs/webhooks/outgoing/secrets.md).
-- **Destinations.** Your users choose the URLs your servers call, so webhooks are only delivered to public addresses. See [Destination Security](/docs/webhooks/outgoing/destination-security.md).
+- **[Signatures](/docs/webhooks/outgoing/signatures.md).** Every request is signed, so receivers can verify that it came from your application.
+- **[Secrets](/docs/webhooks/outgoing/secrets.md).** An endpoint's secret is shown once, can be [rotated](/docs/webhooks/outgoing/secrets#rotating-a-secret) without interrupting deliveries, and can be [encrypted at rest](/docs/webhooks/outgoing/secrets#encryption-at-rest).
+- **[Destinations](/docs/webhooks/outgoing/destination-security.md).** Your users choose the URLs your servers call, so webhooks are only delivered to public addresses.
 
 ## Endpoint Deactivation
-Endpoints whose deliveries keep failing are deactivated, after their team is warned by email. See [Endpoint Deactivation](/docs/webhooks/outgoing/endpoint-deactivation.md).
+Endpoints whose deliveries keep failing are [deactivated automatically](/docs/webhooks/outgoing/endpoint-deactivation.md), after their team is warned by email.
 
 ## Permissions
 What your users can do with webhooks follows their roles. The starter application gives every team member `manage` on `Webhooks::Outgoing::Endpoint`, so anyone on a team can create endpoints, see a new secret, [rotate secrets](/docs/webhooks/outgoing/secrets#rotating-a-secret) and [redeliver webhooks](/docs/webhooks/outgoing/delivery#manual-redelivery). To leave that to admins, change `config/models/roles.yml`:
@@ -82,7 +80,7 @@ BulletTrain::OutgoingWebhooks.bundled_api = false
 With the API off, also remove the webhook entries from `app/views/api/v1/open_api/index.yaml.erb` and any Zapier triggers that subscribe through the API.
 
 ## Without Bullet Train
-The `bullet_train-outgoing_webhooks` gem also runs in a Rails application that doesn't use the rest of Bullet Train. See [Using Outgoing Webhooks Without Bullet Train](/docs/webhooks/outgoing/standalone.md).
+The `bullet_train-outgoing_webhooks` gem also [runs in a Rails application that doesn't use the rest of Bullet Train](/docs/webhooks/outgoing/standalone.md).
 
 ## Upgrading
 Changes are listed in the gem's [changelog](https://github.com/bullet-train-co/bullet_train-core/blob/main/bullet_train-outgoing_webhooks/CHANGELOG.md). When a release needs more than `bundle update`, the steps are in the [Upgrade Guide](/docs/webhooks/outgoing/upgrading.md).

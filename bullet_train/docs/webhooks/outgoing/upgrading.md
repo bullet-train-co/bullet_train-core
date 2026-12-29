@@ -9,7 +9,7 @@ Settings written here as `config.outgoing_webhooks[...]` go in `config/applicati
 ## Before You Deploy
 
 ### 1. Find the endpoints that will stop receiving deliveries
-Endpoint URLs are now always checked, as described in [Destination Security](/docs/webhooks/outgoing/destination-security.md). An existing endpoint whose URL uses `http`, a port other than 80 or 443, a username or password, or an address that isn't public fails every delivery with `URI is not allowed`.
+Endpoint URLs are now [always checked](/docs/webhooks/outgoing/destination-security.md). An existing endpoint whose URL uses `http`, a port other than 80 or 443, a username or password, or an address that isn't public fails every delivery with `URI is not allowed`.
 
 To list those endpoints, run this in a console of the upgraded application, for example on staging:
 
@@ -37,7 +37,7 @@ For the receivers you need to keep, add their address range to `config.outgoing_
 - For a receiver on your own machine in development, set `config.outgoing_webhooks[:allow_unsafe_destinations] = true` in `config/environments/development.rb`.
 
 ### 3. Add the `webhooks` queue to your workers
-Deliveries used to run on `default`, and now run on `webhooks`. Add that queue to every worker that should deliver webhooks: normally `config/sidekiq.yml`, and any `-q` flags in your `Procfile` or deploy configuration. See [Delivery](/docs/webhooks/outgoing/delivery.md) for where it goes in the list.
+Deliveries used to run on `default`, and now run on `webhooks`. Add that queue to every worker that should deliver webhooks: normally `config/sidekiq.yml`, [right after `default`](/docs/webhooks/outgoing/delivery#queues), and any `-q` flags in your `Procfile` or deploy configuration.
 
 - A Sidekiq process that consumes `default` picks up `webhooks` by itself and logs a warning until you add it.
 - A worker on another job backend that lists its queues stops delivering webhooks, without a warning, until you add it.
@@ -91,7 +91,7 @@ If your database has more than one delivery for the same event and endpoint, `ad
 Whichever way the index was added, check that your committed `db/schema.rb` includes `index_webhooks_outgoing_deliveries_unique_endpoint_event`. A development database that had duplicates when the migration ran dumps a schema without it. Run `bin/rails db:schema:dump` after step 3 to add it.
 
 ### 6. Encrypt the webhook secrets you already have
-This step is for applications on Rails 8.1 or later that have Active Record encryption keys. There, new and rotated secrets are encrypted from this deploy on, and the secrets you already have stay readable as plaintext until you encrypt them:
+This step is for applications on Rails 8.1 or later that have Active Record encryption keys. There, new and rotated secrets are [encrypted at rest](/docs/webhooks/outgoing/secrets#encryption-at-rest) from this deploy on, and the secrets you already have stay readable as plaintext until you encrypt them:
 
 1. Back up the database.
 2. Count the secrets that would be encrypted:
@@ -118,8 +118,6 @@ Secret values don't change, so receivers notice nothing.
 - To keep secrets in plaintext, set `config.outgoing_webhooks[:encrypt_webhook_secrets] = false` before you deploy.
 - Without encryption keys, or on a Rails version before 8.1, nothing changes: secrets stay in plaintext, and the application logs a warning at boot. If you add keys or move to Rails 8.1 later, that deploy turns encryption on. Follow these steps then.
 
-See [Webhook Secrets](/docs/webhooks/outgoing/secrets.md) for more about encryption.
-
 ## After You Deploy
 
 ### 7. Tell your users
@@ -135,8 +133,8 @@ See [Webhook Secrets](/docs/webhooks/outgoing/secrets.md) for more about encrypt
 - **A `BulletTrain::OutgoingWebhooks.parent_class` other than `Team`.** The API paths move from `/api/v1/teams/:team_id/…` to `/api/v1/<parents>/:<parent>_id/…`, and the gem no longer draws the parent's own account routes.
 
 ### 9. Optional next steps
-- Schedule the cleanup of old delivery history. Nothing is pruned until you do. Its first run deletes everything older than the retention periods, so set those first if you want to keep more. See [Delivery](/docs/webhooks/outgoing/delivery.md).
-- Move existing endpoints to the current signature, once their receivers can verify it. See [Signatures](/docs/webhooks/outgoing/signatures.md).
+- [Schedule the cleanup](/docs/webhooks/outgoing/delivery#delivery-history-retention) of old delivery history. Nothing is pruned until you do. Its first run deletes everything older than the retention periods, so set those first if you want to keep more.
+- Move existing endpoints to the [current signature](/docs/webhooks/outgoing/signatures#signature-methods), once their receivers can verify it.
 - In applications that verify these webhooks, set `config.outgoing_webhooks[:event_verification_future_tolerance_seconds] = 60`, which will be the default in the next major version.
 
 ## Rolling Back

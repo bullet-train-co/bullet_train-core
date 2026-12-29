@@ -39,9 +39,9 @@ project:
   - crud
 ```
 
-Your job workers have to consume the `webhooks` queue. See [Delivery](/docs/webhooks/outgoing/delivery.md).
+Your job workers have to consume the [`webhooks` queue](/docs/webhooks/outgoing/delivery#queues).
 
-The other pages show settings as `config.outgoing_webhooks[...]` lines. They go in `config/application.rb`, as in a Bullet Train application.
+The other pages show [settings](/docs/webhooks/outgoing#configuration) as `config.outgoing_webhooks[...]` lines. They go in `config/application.rb`, as in a Bullet Train application.
 
 ## What You Get, and What You Build
 - **You get** the models, jobs, signing, delivery, retries, endpoint deactivation and its emails. The other pages of this guide apply to your application too.
