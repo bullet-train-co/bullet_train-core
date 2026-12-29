@@ -30,22 +30,22 @@ A webhook's `data` is its subject's API serialization, so webhooks carry the sam
 ## Delivery
 Webhooks are delivered asynchronously in a background job by default. If the resulting HTTP request results in a status code other than those in the 2XX series, it will be considered a failed attempt and delivery will be reattempted a number of times.
 
-Bullet Train also:
+In addition:
 
-- runs deliveries on their own `webhooks` queue, with a time limit on every attempt
-- delivers each event to each endpoint only once
-- lets your users redeliver a webhook that wasn't delivered
-- prunes old delivery history, once you schedule the cleanup
+- Deliveries run on their own `webhooks` queue, with a time limit on every attempt.
+- Each event is delivered to each endpoint only once.
+- Your users can redeliver a webhook that wasn't delivered.
+- Old delivery history is pruned, once you schedule the cleanup.
 
 See [Delivery](/docs/webhooks/outgoing/delivery.md).
 
 ## Security
 - **Signatures.** Every request is signed, so receivers can verify that it came from your application. See [Signatures](/docs/webhooks/outgoing/signatures.md).
 - **Secrets.** An endpoint's secret is shown once, can be rotated without interrupting deliveries, and can be encrypted at rest. See [Webhook Secrets](/docs/webhooks/outgoing/secrets.md).
-- **Destinations.** Your users choose the URLs your servers call, so Bullet Train only delivers to public addresses. See [Destination Security](/docs/webhooks/outgoing/destination-security.md).
+- **Destinations.** Your users choose the URLs your servers call, so webhooks are only delivered to public addresses. See [Destination Security](/docs/webhooks/outgoing/destination-security.md).
 
 ## Endpoint Deactivation
-Bullet Train deactivates endpoints whose deliveries keep failing, after warning their team by email. See [Endpoint Deactivation](/docs/webhooks/outgoing/endpoint-deactivation.md).
+Endpoints whose deliveries keep failing are deactivated, after their team is warned by email. See [Endpoint Deactivation](/docs/webhooks/outgoing/endpoint-deactivation.md).
 
 ## Permissions
 What your users can do with webhooks follows their roles. The starter application gives every team member `manage` on `Webhooks::Outgoing::Endpoint`, so anyone on a team can create endpoints, see a new secret, rotate secrets and redeliver webhooks. To leave that to admins, change `config/models/roles.yml`:

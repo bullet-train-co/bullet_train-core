@@ -1,6 +1,6 @@
 # Endpoint Deactivation
 
-To prevent resource waste and improve system reliability, Bullet Train automatically deactivates webhook endpoints that consistently fail to receive deliveries. This helps handle situations where an endpoint URL goes down hard and stays down for an extended period, while still providing a reasonable grace period for temporary outages and recovery scenarios.
+To prevent resource waste and improve system reliability, webhook endpoints that consistently fail to receive deliveries are deactivated automatically. This helps handle situations where an endpoint URL goes down hard and stays down for an extended period, while still providing a reasonable grace period for temporary outages and recovery scenarios.
 
 ## Configuration
 Automatic deactivation is on by default. To keep sending to endpoints however long they fail, turn it off in `config/environments/production.rb`:
@@ -38,7 +38,7 @@ If any delivery is successfully delivered before the endpoint is deactivated (in
 - Resume normal webhook delivery operations
 
 ## Notification Emails
-Bullet Train emails the team's primary contact, the admin who signed up first, when an endpoint is marked for deactivation and again when it is deactivated. To send the emails to someone else, override `notification_recipients` on `Webhooks::Outgoing::Endpoint`. To change where the email's button links, override `notification_url`.
+The team's primary contact, the admin who signed up first, is emailed when an endpoint is marked for deactivation and again when it is deactivated. To send the emails to someone else, override `notification_recipients` on `Webhooks::Outgoing::Endpoint`. To change where the email's button links, override `notification_url`.
 
 ## Activating and Deactivating by Hand
 A deactivated endpoint gets no deliveries until someone activates it again, which also starts its failure tracking over. People who can manage the endpoint use **Activate** and **Deactivate** on its page. API clients use `POST /api/v1/webhooks/outgoing/endpoints/:id/activate` and `POST /api/v1/webhooks/outgoing/endpoints/:id/deactivate`.

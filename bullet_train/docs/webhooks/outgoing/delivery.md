@@ -2,7 +2,7 @@
 
 Webhooks are delivered in background jobs. An attempt fails when the endpoint answers with a status outside the 2XX series, or doesn't answer in time.
 
-## What Bullet Train Does
+## What This Package Does
 - **Retries.** A delivery gets up to 7 attempts over about 25 hours: the first right away, then after 15 seconds, 1 minute, 5 minutes, 15 minutes, 1 hour and 24 hours.
 - **One delivery per endpoint.** An event is delivered to each subscribed endpoint once, even if it is dispatched twice or from two processes at the same time.
 - **A dedicated queue.** Deliveries run on the `webhooks` queue, so a slow receiver doesn't hold up your other jobs.
@@ -31,7 +31,7 @@ config.outgoing_webhooks[:delivery_queue] = :default
 config.outgoing_webhooks[:generate_queue] = :default
 ```
 
-If a Sidekiq process that consumes `default` starts without `webhooks`, Bullet Train logs a warning and adds the queue for that process, so an older `config/sidekiq.yml` doesn't stall your webhooks. Set `config.outgoing_webhooks[:sidekiq_queue_fallback]` to `false` to turn that off. With other job backends, check that your workers consume the queue: nothing warns you when they don't.
+If a Sidekiq process that consumes `default` starts without `webhooks`, the package logs a warning and adds the queue for that process, so an older `config/sidekiq.yml` doesn't stall your webhooks. Set `config.outgoing_webhooks[:sidekiq_queue_fallback]` to `false` to turn that off. With other job backends, check that your workers consume the queue: nothing warns you when they don't.
 
 ## Time and Size Limits
 Each attempt may take 15 seconds in total, with 5 seconds to connect and 10 seconds for each read and write. A timeout is a failed attempt and is retried, unless the endpoint had already answered with a 2XX status, in which case the webhook counts as delivered. Only the first 4 KB of a response body is read and stored.
