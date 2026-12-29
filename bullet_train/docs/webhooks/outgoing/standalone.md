@@ -41,6 +41,8 @@ project:
 
 Your job workers have to consume the `webhooks` queue. See [Delivery](/docs/webhooks/outgoing/delivery.md).
 
+The other pages show settings as `config.outgoing_webhooks[...]` lines. They go in `config/application.rb`, as in a Bullet Train application.
+
 ## What You Get, and What You Build
 - **You get** the models, jobs, signing, delivery, retries, endpoint deactivation and its emails. The other pages of this guide apply to your application too.
 - **You build** the screens your users manage their endpoints with. Bullet Train's account pages and REST API for endpoints depend on the rest of Bullet Train, so they're turned off in your application.

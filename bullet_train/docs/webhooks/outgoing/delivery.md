@@ -26,6 +26,7 @@ Your workers have to consume the `webhooks` queue. New Bullet Train applications
 Payloads are built by a separate job that stays on `default`, so they're built soon after a record changes and not behind slow deliveries. To use other queues:
 
 ```ruby
+# config/application.rb
 config.outgoing_webhooks[:delivery_queue] = :default
 config.outgoing_webhooks[:generate_queue] = :default
 ```
@@ -35,7 +36,16 @@ If a Sidekiq process that consumes `default` starts without `webhooks`, Bullet T
 ## Time and Size Limits
 Each attempt may take 15 seconds in total, with 5 seconds to connect and 10 seconds for each read and write. A timeout is a failed attempt and is retried, unless the endpoint had already answered with a 2XX status, in which case the webhook counts as delivered. Only the first 4 KB of a response body is read and stored.
 
-The settings are `delivery_attempt_timeout`, `http_open_timeout`, `http_read_timeout`, `http_write_timeout` and `max_response_body_bytes`.
+To change the limits, set them in `config/application.rb`. The timeouts are in seconds, and these are the defaults:
+
+```ruby
+# config/application.rb
+config.outgoing_webhooks[:delivery_attempt_timeout] = 15
+config.outgoing_webhooks[:http_open_timeout] = 5
+config.outgoing_webhooks[:http_read_timeout] = 10
+config.outgoing_webhooks[:http_write_timeout] = 10
+config.outgoing_webhooks[:max_response_body_bytes] = 4.kilobytes
+```
 
 ## Manual Redelivery
 A delivery that hasn't been delivered has a **Redeliver** button on its page, for anyone who can update its endpoint.
@@ -56,4 +66,10 @@ CONFIRM=1 bin/rails bullet_train:outgoing_webhooks:prune_delivery_history
 
 or by enqueuing `Webhooks::Outgoing::DeliveryHistoryCleanupJob` from a recurring job scheduler, such as Solid Queue's or sidekiq-cron. Without `CONFIRM=1`, the task only reports what it would delete.
 
-By default, the cleanup deletes delivered deliveries after 7 days and deliveries that were never delivered after 30 days. Change that with `delivery_retention_period` and `failed_delivery_retention_period`. Set either to `nil` to keep that history forever.
+By default, the cleanup deletes delivered deliveries after 7 days and deliveries that were never delivered after 30 days. To change that, set a duration for each, or `nil` to keep that history forever:
+
+```ruby
+# config/application.rb
+config.outgoing_webhooks[:delivery_retention_period] = 14.days
+config.outgoing_webhooks[:failed_delivery_retention_period] = 90.days
+```

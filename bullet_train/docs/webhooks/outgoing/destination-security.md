@@ -11,35 +11,50 @@ Your users choose the URLs your servers call. Without checks, an endpoint's URL 
 - Connects to the address it checked, so a DNS change between the check and the request can't redirect a delivery.
 - Never follows redirects. A 3XX response is a failed attempt.
 - Ignores the environment's proxy settings (`http_proxy` and `https_proxy`).
-- Logs the URLs it blocks, through `audit_callback`.
+- Logs the URLs it blocks.
 - Refuses to boot when one of these settings isn't valid.
 
 ## Allowing Internal Receivers
 To deliver to a receiver inside your own network, allow its address range, and its port if it isn't 80 or 443:
 
 ```ruby
+# config/application.rb
 config.outgoing_webhooks[:allowed_cidrs] = %w[10.20.30.0/24]
 config.outgoing_webhooks[:allowed_ports] += [8443]
 ```
 
-An `allowed_cidrs` entry can be no broader than a `/16` for IPv4, or a `/48` for IPv6.
+An allowed range can be no broader than a `/16` for IPv4, or a `/48` for IPv6.
 
 ## Blocking More
-- Add your application's own public hostname to `blocked_hostnames`.
-- Add public ranges that your cloud provider uses for internal services to `blocked_cidrs`.
-- For rules of your own, set `custom_block_callback` and `custom_allow_callback`, or override `check_destination` on the endpoint and delivery attempt models.
+Block your application's own public hostname, and any public ranges that your cloud provider uses for internal services:
+
+```ruby
+# config/application.rb
+config.outgoing_webhooks[:blocked_hostnames] += ["app.example.com"]
+config.outgoing_webhooks[:blocked_cidrs] += ["203.0.113.0/24"]
+```
+
+For rules of your own, set a callback. A block callback returns `true` for a URL to refuse. An allow callback returns `true` for a URL to trust, which skips the address check, so keep it narrow.
+
+```ruby
+# config/application.rb
+config.outgoing_webhooks[:custom_block_callback] = ->(record, uri) { uri.host.end_with?(".internal.example.com") }
+config.outgoing_webhooks[:custom_allow_callback] = ->(record, uri) { uri.host == "hooks.partner.example.com" }
+```
 
 ## Outbound Proxy
 If your servers reach the internet through a proxy, name it:
 
 ```ruby
+# config/application.rb
 config.outgoing_webhooks[:proxy] = "http://proxy.internal:3128"
 ```
 
 ## Local Receivers in Development
-To deliver to a receiver on your own machine, turn the checks off in `config/environments/development.rb`. The setting is ignored in every other environment.
+To deliver to a receiver on your own machine, turn the checks off in development. The setting is ignored in every other environment.
 
 ```ruby
+# config/environments/development.rb
 config.outgoing_webhooks[:allow_unsafe_destinations] = true
 ```
 

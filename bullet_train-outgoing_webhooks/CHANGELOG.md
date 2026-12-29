@@ -6,20 +6,22 @@ Changes to `bullet_train-outgoing_webhooks`. Earlier releases are in the [GitHub
 
 Upgrading an existing application takes several steps. Follow the [Upgrade Guide](../bullet_train/docs/webhooks/outgoing/upgrading.md).
 
+Settings written as `config.outgoing_webhooks[...]` go in `config/application.rb` or a file in `config/environments`. Settings written as `BulletTrain::OutgoingWebhooks.…` go in an initializer.
+
 ### Destination security (breaking)
-- Endpoint URLs are always checked: when an endpoint is saved with a new or changed URL, and again before every delivery attempt. `advanced_hostname_security` is ignored and logs a deprecation warning when assigned.
-- Deliveries go only to public addresses. `allowed_cidrs` makes exceptions and wins over `blocked_cidrs`. Cloud metadata addresses can never be allowed.
-- Only `https` is allowed in production, and only the ports in `allowed_ports` (80 and 443 by default). URLs with credentials are validation errors.
+- Endpoint URLs are always checked: when an endpoint is saved with a new or changed URL, and again before every delivery attempt. `BulletTrain::OutgoingWebhooks.advanced_hostname_security` is ignored and logs a deprecation warning when assigned.
+- Deliveries go only to public addresses. `config.outgoing_webhooks[:allowed_cidrs]` makes exceptions and wins over `config.outgoing_webhooks[:blocked_cidrs]`. Cloud metadata addresses can never be allowed.
+- Only `https` is allowed in production, and only the ports in `config.outgoing_webhooks[:allowed_ports]` (80 and 443 by default). URLs with credentials are validation errors.
 - The connection is pinned to a checked address, and redirects are never followed.
-- Environment proxies aren't used. New `proxy` setting.
-- `http_verify_mode` is ignored outside development and test.
-- Hostnames are resolved with the system resolver. The authoritative-nameserver lookup is opt-in with `resolver: :authoritative`.
-- `_allowed_uri?` is removed, and `allowed_uri?` is no longer consulted before deliveries. Override `check_destination`, or use `custom_allow_callback` and `custom_block_callback`.
-- The application refuses to boot on an invalid `resolver`, `dns_timeout`, `proxy`, `allowed_cidrs` or `blocked_cidrs` setting, or an `allowed_cidrs` entry broader than a `/16` (IPv4) or a `/48` (IPv6).
-- New development-only `allow_unsafe_destinations` setting.
+- Environment proxies aren't used. Set `config.outgoing_webhooks[:proxy]` to deliver through one.
+- `BulletTrain::OutgoingWebhooks.http_verify_mode` is ignored outside development and test.
+- Hostnames are resolved with the system resolver. The authoritative-nameserver lookup is opt-in with `config.outgoing_webhooks[:resolver] = :authoritative`.
+- `_allowed_uri?` is removed, and `allowed_uri?` is no longer consulted before deliveries. Override `check_destination`, or set `config.outgoing_webhooks[:custom_allow_callback]` and `config.outgoing_webhooks[:custom_block_callback]`.
+- The application refuses to boot on an invalid `resolver`, `dns_timeout`, `proxy`, `allowed_cidrs` or `blocked_cidrs` key of `config.outgoing_webhooks`, or an `allowed_cidrs` entry broader than a `/16` (IPv4) or a `/48` (IPv6).
+- New `config.outgoing_webhooks[:allow_unsafe_destinations]` turns the checks off, in development only.
 
 ### Queue, timeouts and response limits
-- **Breaking:** `DeliveryJob` runs on a new `webhooks` queue, which your workers have to consume. `GenerateJob` stays on `default`. New `delivery_queue`, `generate_queue` and `sidekiq_queue_fallback` settings.
+- **Breaking:** `DeliveryJob` runs on a new `webhooks` queue, which your workers have to consume. `GenerateJob` stays on `default`. New `delivery_queue`, `generate_queue` and `sidekiq_queue_fallback` keys of `config.outgoing_webhooks`.
 - Each attempt has open, read and write timeouts (5, 10 and 10 seconds) and an overall limit of 15 seconds. A 2XX response that doesn't finish in time still counts as delivered.
 - Only the first 4 KB of a response body is read and stored.
 
@@ -39,7 +41,7 @@ Upgrading an existing application takes several steps. Follow the [Upgrade Guide
 - **Breaking:** rotating a secret is authorized. It needs `manage` (or `rotate_secret`) on the endpoint.
 - Secrets are encrypted at rest on Rails 8.1 or later when Active Record encryption keys exist. Otherwise they stay in plaintext, and the application logs a warning at boot.
 - Rotating keeps the previous secret valid for 24 hours, with actions to revoke it early or restore it.
-- New opt-in `webhook_secret_prefix` setting, such as `"whsec_"`.
+- New opt-in `config.outgoing_webhooks[:webhook_secret_prefix]`, such as `"whsec_"`.
 - Secret changes publish a `webhook_secret_changed.outgoing_webhooks` notification.
 
 ### Signatures
@@ -61,9 +63,9 @@ Upgrading an existing application takes several steps. Follow the [Upgrade Guide
 ### Standalone use and the install generator
 - The gem runs in a Rails application without the rest of Bullet Train, with endpoints and events owned by any model, such as `User`.
 - New `bin/rails generate bullet_train:outgoing_webhooks:install` writes the webhook migrations an application doesn't have yet. In an application without Bullet Train, it also writes the tables' migrations, an initializer and `event_types.yml`.
-- The bundled account pages and API can be turned off with `bundled_account_ui` and `bundled_api`.
+- The bundled account pages and API can be turned off with `BulletTrain::OutgoingWebhooks.bundled_account_ui` and `BulletTrain::OutgoingWebhooks.bundled_api`.
 - New model hook `outgoing_webhook_data(api_version)` decides what a webhook sends. It uses `api_attributes` when present, so Bullet Train models are unchanged.
 - **Breaking:** `Team#mark_for_destruction` is Active Record's own method again. Call `flag_as_being_destroyed` to set `being_destroyed`.
-- **Breaking:** for a `parent_class` other than `Team`, the API paths move from `/api/v1/teams/:team_id/…` to `/api/v1/<parents>/:<parent>_id/…`, and the gem no longer draws the parent's own account routes.
+- **Breaking:** for a `BulletTrain::OutgoingWebhooks.parent_class` other than `Team`, the API paths move from `/api/v1/teams/:team_id/…` to `/api/v1/<parents>/:<parent>_id/…`, and the gem no longer draws the parent's own account routes.
 - `Team#primary_contact` returns the admin who signed up first. Before, a team with several admins got an arbitrary one.
 - `active_hash` is a declared dependency.

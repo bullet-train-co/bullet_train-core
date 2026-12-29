@@ -60,12 +60,21 @@ admin:
 ```
 
 ## Configuration
-Every setting is a key in `config.outgoing_webhooks`, which you set in `config/application.rb` or `config/environments/*.rb`. The pages above name the settings you're most likely to change. The full list, with defaults, is in the gem's [`engine.rb`](https://github.com/bullet-train-co/bullet_train-core/blob/main/bullet_train-outgoing_webhooks/lib/bullet_train/outgoing_webhooks/engine.rb).
+Bullet Train Outgoing Webhooks keeps its settings in `config.outgoing_webhooks`. Set them in `config/application.rb`, or in a file in `config/environments` to set them for one environment only:
+
+```ruby
+# config/application.rb, inside the Application class
+config.outgoing_webhooks[:delivery_retention_period] = 14.days
+config.outgoing_webhooks[:allowed_ports] += [8443]
+```
+
+The pages above show each setting this way, as the line you add. The full list, with defaults, is in the gem's [`engine.rb`](https://github.com/bullet-train-co/bullet_train-core/blob/main/bullet_train-outgoing_webhooks/lib/bullet_train/outgoing_webhooks/engine.rb).
 
 ## Building Your Own UI or API
 To replace the account pages or the REST API for endpoints with your own, turn the bundled ones off in an initializer:
 
 ```ruby
+# config/initializers/outgoing_webhooks.rb
 BulletTrain::OutgoingWebhooks.bundled_account_ui = false
 BulletTrain::OutgoingWebhooks.bundled_api = false
 ```

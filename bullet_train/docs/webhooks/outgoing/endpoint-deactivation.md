@@ -3,15 +3,17 @@
 To prevent resource waste and improve system reliability, webhook endpoints that consistently fail to receive deliveries are deactivated automatically. This helps handle situations where an endpoint URL goes down hard and stays down for an extended period, while still providing a reasonable grace period for temporary outages and recovery scenarios.
 
 ## Configuration
-Automatic deactivation is on by default. To keep sending to endpoints however long they fail, turn it off in `config/environments/production.rb`:
+Automatic deactivation is on by default. To keep sending to endpoints however long they fail, turn it off:
 
 ```ruby
+# config/application.rb
 config.outgoing_webhooks[:automatic_endpoint_deactivation_enabled] = false
 ```
 
 Optionally change when an endpoint is marked for deactivation and how long its grace period lasts:
 
 ```ruby
+# config/application.rb
 config.outgoing_webhooks[:automatic_endpoint_deactivation_settings] = {
   max_limit: 50,
   deactivation_in: 3.days

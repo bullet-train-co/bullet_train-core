@@ -4,6 +4,8 @@ This guide takes an existing application to the release of `bullet_train-outgoin
 
 The receivers of your existing endpoints don't have to change anything. Their secrets stay the same, and their webhooks are signed exactly as before.
 
+Settings written here as `config.outgoing_webhooks[...]` go in `config/application.rb`, or in a file in `config/environments` to set them for one environment only.
+
 ## Before You Deploy
 
 ### 1. Find the endpoints that will stop receiving deliveries
@@ -22,15 +24,15 @@ Webhooks::Outgoing::Endpoint.find_each do |endpoint|
 end
 ```
 
-For the receivers you need to keep, add their address range to `allowed_cidrs` or their port to `allowed_ports`. The other endpoints can still be renamed, deactivated and have their secret rotated, because a URL is only checked again when it changes.
+For the receivers you need to keep, add their address range to `config.outgoing_webhooks[:allowed_cidrs]` or their port to `config.outgoing_webhooks[:allowed_ports]`. The other endpoints can still be renamed, deactivated and have their secret rotated, because a URL is only checked again when it changes.
 
 ### 2. Replace the settings that are gone
 - Remove `BulletTrain::OutgoingWebhooks.advanced_hostname_security`. It is ignored, and assigning it logs a deprecation warning.
 - If you set `BulletTrain::OutgoingWebhooks.http_verify_mode` to work around certificate errors, remove it. Certificates are now verified against the endpoint's hostname, and the setting is ignored outside development and test.
-- If you override `allowed_uri?` or `_allowed_uri?`, move your rules to `custom_block_callback` and `custom_allow_callback`, or override `check_destination`. `_allowed_uri?` is gone, and `allowed_uri?` is no longer consulted before deliveries.
+- If you override `allowed_uri?` or `_allowed_uri?`, move your rules to `config.outgoing_webhooks[:custom_block_callback]` and `config.outgoing_webhooks[:custom_allow_callback]`, or override `check_destination`. `_allowed_uri?` is gone, and `allowed_uri?` is no longer consulted before deliveries.
 - If you deliver through a proxy from the environment (`http_proxy` or `https_proxy`), set `config.outgoing_webhooks[:proxy]`. The environment's proxy is no longer used.
-- If you set `allowed_ports`, note that it is now the whole list of allowed ports. Add to it with `+=`, unless you mean to drop 80 or 443.
-- If an `allowed_cidrs` entry is broader than a `/16` (IPv4) or a `/48` (IPv6), split it into narrower ranges. The application doesn't boot with a broader one.
+- If you set `config.outgoing_webhooks[:allowed_ports]`, note that it is now the whole list of allowed ports. Add to it with `+=`, unless you mean to drop 80 or 443.
+- If an entry in `config.outgoing_webhooks[:allowed_cidrs]` is broader than a `/16` (IPv4) or a `/48` (IPv6), split it into narrower ranges. The application doesn't boot with a broader one.
 - If you relied on hostnames being looked up at their authoritative nameserver, set `config.outgoing_webhooks[:resolver] = :authoritative`. The system resolver is the default now.
 - For a receiver on your own machine in development, set `config.outgoing_webhooks[:allow_unsafe_destinations] = true` in `config/environments/development.rb`.
 
@@ -107,6 +109,7 @@ This step is for applications on Rails 8.1 or later that have Active Record encr
 4. Once it reports no plaintext secrets, stop accepting plaintext, and deploy:
 
    ```ruby
+   # config/application.rb
    config.outgoing_webhooks[:support_unencrypted_webhook_secrets] = false
    ```
 
@@ -129,7 +132,7 @@ See [Webhook Secrets](/docs/webhooks/outgoing/secrets.md) for more about encrypt
 - **Event types that don't exist.** An endpoint can no longer be saved with them, and the API answers 422. Endpoints that already have them keep working, and are only refused when their event types change.
 - **A translation key.** If you override `webhooks/outgoing/deliveries.show.section`, rename the key to `section_html`.
 - **`Team#mark_for_destruction`.** It is Active Record's own method again. If you call it to set `being_destroyed`, call `flag_as_being_destroyed` instead.
-- **A `parent_class` other than `Team`.** The API paths move from `/api/v1/teams/:team_id/…` to `/api/v1/<parents>/:<parent>_id/…`, and the gem no longer draws the parent's own account routes.
+- **A `BulletTrain::OutgoingWebhooks.parent_class` other than `Team`.** The API paths move from `/api/v1/teams/:team_id/…` to `/api/v1/<parents>/:<parent>_id/…`, and the gem no longer draws the parent's own account routes.
 
 ### 9. Optional next steps
 - Schedule the cleanup of old delivery history. Nothing is pruned until you do. Its first run deletes everything older than the retention periods, so set those first if you want to keep more. See [Delivery](/docs/webhooks/outgoing/delivery.md).
