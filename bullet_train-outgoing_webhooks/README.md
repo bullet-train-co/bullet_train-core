@@ -15,7 +15,7 @@ The gem is part of [Bullet Train](https://bullettrain.co), and also runs in a Ra
 
 ## Documentation
 - [Outgoing Webhooks](../bullet_train/docs/webhooks/outgoing.md) is the overview, and links to a page for each topic above.
-- [Using Outgoing Webhooks Without Bullet Train](../bullet_train/docs/webhooks/outgoing/standalone.md) covers installing the gem in a plain Rails application.
+- [Using Outgoing Webhooks without Bullet Train](../bullet_train/docs/webhooks/outgoing/standalone.md) covers installing the gem in a plain Rails application.
 - [Upgrade Guide](../bullet_train/docs/webhooks/outgoing/upgrading.md)
 - [Changelog](CHANGELOG.md)
 

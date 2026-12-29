@@ -1,4 +1,4 @@
-# Using Outgoing Webhooks Without Bullet Train
+# Using Outgoing Webhooks without Bullet Train
 
 The `bullet_train-outgoing_webhooks` gem also runs in a Rails application that doesn't use the rest of Bullet Train. It brings no Devise, teams, CanCanCan or theme. Its only Bullet Train dependency is `bullet_train-routes`, a small gem that needs nothing but Rails.
 
@@ -43,9 +43,9 @@ Your job workers have to consume the [`webhooks` queue](/docs/webhooks/outgoing/
 
 The other pages show [settings](/docs/webhooks/outgoing#configuration) as `config.outgoing_webhooks[...]` lines. They go in `config/application.rb`, as in a Bullet Train application.
 
-## What You Get, and What You Build
+## Building Your Own UI or API
 - **You get** the models, jobs, signing, delivery, retries, endpoint deactivation and its emails. The other pages of this guide apply to your application too.
-- **You build** the screens your users manage their endpoints with. Bullet Train's account pages and REST API for endpoints depend on the rest of Bullet Train, so they're turned off in your application.
+- **You build** the screens, and any API, that your users manage their endpoints with. Bullet Train's account pages and REST API for endpoints depend on the rest of Bullet Train, so they're turned off in your application.
 
 The gem's own account pages can serve as an example for your own UI. `bundle show bullet_train-outgoing_webhooks` prints where the gem is. Its controllers are in `app/controllers/account/webhooks/outgoing`, and its views in `app/views/account/webhooks/outgoing`. Keep your controllers thin: the models have a method for everything those pages do, such as `rotate_webhook_secret!` on an endpoint and `redeliver` on a delivery.
 

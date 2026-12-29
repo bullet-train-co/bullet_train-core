@@ -68,18 +68,7 @@ config.outgoing_webhooks[:allowed_ports] += [8443]
 
 The pages above show each setting this way, as the line you add. The full list, with defaults, is in the gem's [`engine.rb`](https://github.com/bullet-train-co/bullet_train-core/blob/main/bullet_train-outgoing_webhooks/lib/bullet_train/outgoing_webhooks/engine.rb).
 
-## Building Your Own UI or API
-To replace the account pages or the REST API for endpoints with your own, turn the bundled ones off in an initializer:
-
-```ruby
-# config/initializers/outgoing_webhooks.rb
-BulletTrain::OutgoingWebhooks.bundled_account_ui = false
-BulletTrain::OutgoingWebhooks.bundled_api = false
-```
-
-With the API off, also remove the webhook entries from `app/views/api/v1/open_api/index.yaml.erb` and any Zapier triggers that subscribe through the API.
-
-## Without Bullet Train
+## Using Outgoing Webhooks without Bullet Train
 The `bullet_train-outgoing_webhooks` gem also [runs in a Rails application that doesn't use the rest of Bullet Train](/docs/webhooks/outgoing/standalone.md).
 
 ## Upgrading
