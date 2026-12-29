@@ -1,7 +1,7 @@
 module BulletTrain
   module OutgoingWebhooks
     # Turns Active Record encryption on for webhook secrets and moves existing rows into or out of it.
-    # Docs: bullet_train/docs/active-record-encryption.md.
+    # Docs: bullet_train/docs/webhooks/outgoing/secrets.md.
     module SecretEncryption
       class MissingKeysError < StandardError; end
       class UnsupportedRailsError < StandardError; end
@@ -16,7 +16,7 @@ module BulletTrain
         "secrets are stored in PLAINTEXT. Webhooks still sign normally. To encrypt them, run `bin/secrets` (new apps) " \
         "or `bin/rails db:encryption:init` and add the keys to your credentials, then run " \
         "`bin/rails bullet_train:outgoing_webhooks:encrypt_webhook_secrets`. To silence this, set " \
-        "config.outgoing_webhooks[:encrypt_webhook_secrets] = false. See docs/active-record-encryption.md."
+        "config.outgoing_webhooks[:encrypt_webhook_secrets] = false. See https://bullettrain.co/docs/webhooks/outgoing/secrets."
 
       # `config.outgoing_webhooks[:encrypt_webhook_secrets]`:
       # - `:auto` (default): encrypt whenever Active Record encryption keys exist on Rails 8.1 or later. Otherwise
@@ -31,7 +31,7 @@ module BulletTrain
           ensure_supported_rails! if setting == true
           warn_once("[outgoing_webhooks] WARNING: #{unsupported_rails_message}, so they are stored in PLAINTEXT. " \
             "Webhooks still sign normally. Upgrade Rails to encrypt them. To silence this, set " \
-            "config.outgoing_webhooks[:encrypt_webhook_secrets] = false. See docs/active-record-encryption.md.")
+            "config.outgoing_webhooks[:encrypt_webhook_secrets] = false. See https://bullettrain.co/docs/webhooks/outgoing/secrets.")
           return false
         end
 
@@ -57,7 +57,7 @@ module BulletTrain
         return if supported_rails?
         raise UnsupportedRailsError, "#{unsupported_rails_message}. Upgrade Rails to encrypt them; until then " \
           "config.outgoing_webhooks[:encrypt_webhook_secrets] must be :auto (the default) or false, which keep them in " \
-          "plaintext. See docs/active-record-encryption.md."
+          "plaintext. See https://bullettrain.co/docs/webhooks/outgoing/secrets."
       end
 
       def self.unsupported_rails_message

@@ -1,4 +1,4 @@
-# Step 1 of the delivery deduplication upgrade. See "Delivery Deduplication" in docs/webhooks/outgoing.md.
+# Step 1 of the delivery deduplication upgrade. See docs/webhooks/outgoing/upgrading.md.
 # Legacy duplicate deliveries are marked by pointing `duplicate_of_id` at the delivery that is kept,
 # so no history is deleted.
 class AddDuplicateOfIdToWebhooksOutgoingDeliveries < ActiveRecord::Migration[7.0]

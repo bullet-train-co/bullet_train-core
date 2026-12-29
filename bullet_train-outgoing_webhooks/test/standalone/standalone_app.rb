@@ -18,7 +18,7 @@ app_files = {
   "app/models/project.rb" => "class Project < ApplicationRecord\n  include Webhooks::Outgoing::IssuingModel\n  belongs_to :user\n\n  def outgoing_webhook_data(api_version) = as_json(only: %i[id name])\nend\n",
   "app/jobs/application_job.rb" => "class ApplicationJob < ActiveJob::Base\nend\n",
   "app/mailers/application_mailer.rb" => "class ApplicationMailer < ActionMailer::Base\n  default from: \"webhooks@example.com\"\nend\n",
-  # The app's own endpoint management, built on the gem's models (see "UI options" in the README).
+  # The app's own endpoint management, built on the gem's models (see docs/webhooks/outgoing/standalone.md).
   "config/routes.rb" => <<~RUBY,
     Rails.application.routes.draw do
       resources :endpoints, only: %i[index create destroy] do
@@ -66,7 +66,7 @@ app_files = {
       end
     end
   RUBY
-  # Loads deliveries through the owner's endpoints, as the README shows.
+  # Loads deliveries through the owner's endpoints, as docs/webhooks/outgoing/standalone.md shows.
   "app/controllers/deliveries_controller.rb" => <<~RUBY
     class DeliveriesController < ActionController::API
       def show

@@ -87,7 +87,7 @@ module BulletTrain
           # whenever encryption keys exist on Rails 8.1 or later, and otherwise keeps plaintext with a boot warning; true
           # raises at boot without keys or before Rails 8.1; false turns it off. It's read when the model loads, so set it
           # in config/application.rb or config/environments/*.rb. Existing rows:
-          # `rails bullet_train:outgoing_webhooks:encrypt_webhook_secrets`. See docs/active-record-encryption.md.
+          # `rails bullet_train:outgoing_webhooks:encrypt_webhook_secrets`. See docs/webhooks/outgoing/secrets.md.
           encrypt_webhook_secrets: :auto,
           # After a rotation, deliveries to endpoints on the current signature are also signed with the previous secret
           # for this long, so receivers can switch secrets without rejecting webhooks. 0 revokes the old secret immediately.
@@ -96,8 +96,8 @@ module BulletTrain
           # `encrypt_webhook_secrets` has run. Applies only to webhook secrets, unlike the global
           # `config.active_record.encryption.support_unencrypted_data`.
           support_unencrypted_webhook_secrets: true,
-          # Deactivates an endpoint whose deliveries keep failing, after emailing its owner. See "Endpoint
-          # Deactivation" in docs/webhooks/outgoing.md. Set to false to keep sending to failing endpoints.
+          # Deactivates an endpoint whose deliveries keep failing, after emailing its owner. See
+          # docs/webhooks/outgoing/endpoint-deactivation.md. Set to false to keep sending to failing endpoints.
           automatic_endpoint_deactivation_enabled: true,
           automatic_endpoint_deactivation_settings: {
             max_limit: 50,
@@ -174,7 +174,7 @@ module BulletTrain
 
         message = "Outgoing webhook jobs are enqueued on #{missing.join(", ")}, but this Sidekiq process doesn't consume " \
           "#{missing.one? ? "that queue" : "those queues"}. Add #{missing.one? ? "it" : "them"} to `config/sidekiq.yml` " \
-          "(see https://bullettrain.co/docs/webhooks/outgoing#queues-timeouts-and-response-limits)."
+          "(see https://bullettrain.co/docs/webhooks/outgoing/delivery)."
 
         if Rails.configuration.outgoing_webhooks[:sidekiq_queue_fallback]
           adopting = capsules.select { |capsule| capsule.weights.key?(previous) }

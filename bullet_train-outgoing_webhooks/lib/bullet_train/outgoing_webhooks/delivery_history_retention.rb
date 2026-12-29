@@ -2,7 +2,7 @@ module BulletTrain
   module OutgoingWebhooks
     # Deletes outgoing webhook history older than the configured retention periods. Used by
     # `Webhooks::Outgoing::DeliveryHistoryCleanupJob` and `bin/rails bullet_train:outgoing_webhooks:prune_delivery_history`.
-    # See "Delivery History Retention" in docs/webhooks/outgoing.md.
+    # See docs/webhooks/outgoing/delivery.md.
     #
     # A delivery is deleted together with its attempts (and stored response bodies) once it was created and last
     # updated before its period:
