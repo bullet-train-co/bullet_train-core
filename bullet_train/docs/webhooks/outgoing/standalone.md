@@ -45,7 +45,7 @@ Your job workers have to consume the `webhooks` queue. See [Delivery](/docs/webh
 - **You get** the models, jobs, signing, delivery, retries, endpoint deactivation and its emails. The other pages of this guide apply to your application too.
 - **You build** the screens your users manage their endpoints with. Bullet Train's account pages and REST API for endpoints depend on the rest of Bullet Train, so they're turned off in your application.
 
-The gem's own account pages are the worked example to build from. `bundle show bullet_train-outgoing_webhooks` prints where the gem is. Its controllers are in `app/controllers/account/webhooks/outgoing`, and its views in `app/views/account/webhooks/outgoing`. Keep your controllers thin: the models have a method for everything those pages do, such as `rotate_webhook_secret!` on an endpoint and `redeliver` on a delivery.
+The gem's own account pages can serve as an example for your own UI. `bundle show bullet_train-outgoing_webhooks` prints where the gem is. Its controllers are in `app/controllers/account/webhooks/outgoing`, and its views in `app/views/account/webhooks/outgoing`. Keep your controllers thin: the models have a method for everything those pages do, such as `rotate_webhook_secret!` on an endpoint and `redeliver` on a delivery.
 
 Deliveries and attempts hold payloads and your customers' responses. Always load them through the signed-in owner's endpoints, never with a bare `find`:
 
