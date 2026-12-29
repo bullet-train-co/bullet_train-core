@@ -24,7 +24,7 @@ Upgrading an existing application takes several steps. Follow the [Upgrade Guide
 - Only the first 4 KB of a response body is read and stored.
 
 ### Delivery history, deduplication and retention
-- Each event gets at most one delivery per endpoint, also when `Event#deliver` runs twice or concurrently.
+- A unique index keeps an event to one delivery per endpoint, also when `Event#deliver` is called for the same event from two processes at once.
 - New `Webhooks::Outgoing::DeliveryHistoryCleanupJob` and `prune_delivery_history` rake task delete old delivery history. Nothing is pruned until an application schedules one of them.
 - Earlier attempts keep their stored attempt numbers. Before, every attempt showed the current number.
 - The endpoint page's delivery list is paginated, newest first.

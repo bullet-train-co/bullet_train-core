@@ -33,7 +33,6 @@ Webhooks are delivered asynchronously in a background job by default. If the res
 In addition:
 
 - Deliveries run on their own `webhooks` queue, with a time limit on every attempt.
-- Each event is delivered to each endpoint only once.
 - Your users can redeliver a webhook that wasn't delivered.
 - Old delivery history is pruned, once you schedule the cleanup.
 

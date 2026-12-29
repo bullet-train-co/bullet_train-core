@@ -4,7 +4,6 @@ Webhooks are delivered in background jobs. An attempt fails when the endpoint an
 
 ## What This Package Does
 - **Retries.** A delivery gets up to 7 attempts over about 25 hours: the first right away, then after 15 seconds, 1 minute, 5 minutes, 15 minutes, 1 hour and 24 hours.
-- **One delivery per endpoint.** An event is delivered to each subscribed endpoint once, even if it is dispatched twice or from two processes at the same time.
 - **A dedicated queue.** Deliveries run on the `webhooks` queue, so a slow receiver doesn't hold up your other jobs.
 - **Time and size limits.** Every attempt has timeouts, and only the start of a response is stored.
 - **Delivery history.** Your users can see every delivery and attempt, with the response it got.

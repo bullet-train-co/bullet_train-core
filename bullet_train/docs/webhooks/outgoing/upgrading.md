@@ -66,7 +66,7 @@ Between the deploy and the migrations, deliveries to existing endpoints keep goi
 The indexes are built concurrently, so writes aren't blocked. If an index migration is interrupted, for example by a statement timeout, run it again.
 
 ### 5. Mark duplicate deliveries, if the migration asks you to
-Earlier versions could create more than one delivery for the same event and endpoint. If your database has such duplicates, `add_unique_index_to_webhooks_outgoing_deliveries` prints a warning and skips the index instead of failing. It is still recorded as run, so check its output. If you see the warning:
+If your database has more than one delivery for the same event and endpoint, `add_unique_index_to_webhooks_outgoing_deliveries` prints a warning and skips the index instead of failing. The package doesn't create such duplicates itself, so expect this only if your own code creates deliveries or calls `Event#deliver`. It is still recorded as run, so check its output. If you see the warning:
 
 1. Review what the cleanup would do. This is a dry run that changes nothing:
 
