@@ -84,7 +84,7 @@ after_changed_owner = migrations.call
 
 # An app that squashes its migrations into schema.rb deletes the generated files and keeps the tables. The generator
 # then writes none of the starter kit's migrations, but copies the gem's later ones again (see "Upgrading" in
-# docs/webhooks/outgoing/standalone.md). Its files are removed before the originals go back, so the app has each migration once.
+# the gem's README). Its files are removed before the originals go back, so the app has each migration once.
 generated = first_run - [host_migration]
 squashed = Dir.mktmpdir("squashed-migrations")
 generated.each { |name| FileUtils.mv(File.join(migrate_dir, name), squashed) }
