@@ -1,0 +1,7 @@
+class <%= migration_class_name %> < ActiveRecord::Migration[<%= migration_version_for 8.0 %>]
+  disable_ddl_transaction!
+
+  def change
+    add_index :webhooks_outgoing_delivery_attempts, :delivery_id, algorithm: :concurrently
+  end
+end

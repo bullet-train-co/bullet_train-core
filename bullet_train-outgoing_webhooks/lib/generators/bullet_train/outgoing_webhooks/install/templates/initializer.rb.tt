@@ -1,0 +1,19 @@
+# The model that owns webhook endpoints and events. It must `include Webhooks::Outgoing::OwnerSupport`.
+BulletTrain::OutgoingWebhooks.parent_class = "<%= parent_class %>"
+
+# The engine's account pages and REST API (bundled_account_ui, bundled_api) need Bullet Train's controllers, views and
+# authorization, so they're off in apps without Bullet Train: the engine draws no routes for them and doesn't load
+# their controllers. Build your own UI on the models instead; see
+# https://github.com/bullet-train-co/bullet_train-core/tree/main/bullet_train-outgoing_webhooks#building-your-own-ui-or-api
+
+# Requests carry their signature in headers named after this, such as X-Webhook-Bullet-Train-Signature. Pick your
+# own name before receivers depend on it:
+# Rails.application.config.outgoing_webhooks[:webhook_headers_namespace] = "X-Webhook-My-App"
+
+# Destination checks are always on: an endpoint's URL must use https in production and resolve only to public
+# addresses. To deliver to localhost in development, turn them off there (ignored in every other environment):
+# Rails.application.config.outgoing_webhooks[:allow_unsafe_destinations] = true
+
+# Endpoints that keep failing are deactivated, after an email to Webhooks::Outgoing::Endpoint#notification_recipients.
+# To keep sending to them instead:
+# Rails.application.config.outgoing_webhooks[:automatic_endpoint_deactivation_enabled] = false

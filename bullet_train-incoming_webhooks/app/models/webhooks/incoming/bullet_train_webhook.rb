@@ -9,6 +9,10 @@ class Webhooks::Incoming::BulletTrainWebhook < BulletTrain::Configuration.incomi
     # trying to fix integration tests. if this fixes it, i don't know why puma won't accept another connection here.
     return true if Rails.env.test?
 
+    # An app that turned off the outgoing webhooks API (`BulletTrain::OutgoingWebhooks.bundled_api = false`) has no
+    # event to compare this webhook with, so it stays unverified and isn't processed.
+    return false unless respond_to?(:api_v1_webhooks_outgoing_event_url)
+
     uri = URI.parse(api_v1_webhooks_outgoing_event_url(data["event_id"]))
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = true if uri.scheme == "https"

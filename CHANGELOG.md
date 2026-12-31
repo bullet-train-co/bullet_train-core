@@ -1,5 +1,7 @@
 ### Changes
 
+`bullet_train-outgoing_webhooks` has its own changelog: [bullet_train-outgoing_webhooks/CHANGELOG.md](bullet_train-outgoing_webhooks/CHANGELOG.md).
+
 Prior to Version 1.3.1 we weren't really tracking changes.
 
 Sorry about that! 😬 We're gonna start doing better.

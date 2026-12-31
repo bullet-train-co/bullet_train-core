@@ -31,6 +31,17 @@ class Webhooks::Outgoing::DeliveryTest < ActiveSupport::TestCase
     assert_equal Webhooks::Outgoing::Delivery::ATTEMPT_SCHEDULE.size, Webhooks::Outgoing::DeliveryAttempt.count, "amount of attempts should e equal to ATTEMPT_SCHEDULE"
   end
 
+  test "a failing endpoint gets max_attempts requests: the first attempt and one retry per scheduled delay" do
+    stub_request(:post, @endpoint.url).to_return(status: 500)
+    delivery = Webhooks::Outgoing::Delivery.create!(endpoint: @endpoint, event: @event, endpoint_url: @endpoint.url)
+
+    perform_enqueued_jobs { delivery.deliver }
+
+    assert_requested :post, @endpoint.url, times: 1 + Webhooks::Outgoing::Delivery::ATTEMPT_SCHEDULE.size
+    assert_equal 1 + Webhooks::Outgoing::Delivery::ATTEMPT_SCHEDULE.size, delivery.max_attempts
+    assert delivery.reload.failed?
+  end
+
   test "#deliver does not attempt delivery when endpoint is deactivated" do
     @endpoint.update!(deactivated_at: 1.hour.ago)
     delivery = Webhooks::Outgoing::Delivery.create!(endpoint: @endpoint, event: @event, endpoint_url: @endpoint.url)
@@ -100,8 +111,7 @@ class Webhooks::Outgoing::DeliveryTest < ActiveSupport::TestCase
   test "#failed_or_not_attempted_or_elapsed? returns true when delivery has failed" do
     delivery = Webhooks::Outgoing::Delivery.create!(endpoint: @endpoint, event: @event, endpoint_url: @endpoint.url)
 
-    max_attempts = delivery.max_attempts
-    (max_attempts + 1).times do |i|
+    delivery.max_attempts.times do |i|
       delivery.delivery_attempts.create!(attempt_number: i + 1, response_code: 500, error_message: "Server error")
     end
 

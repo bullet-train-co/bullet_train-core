@@ -1,0 +1,5 @@
+# Models that issue webhooks, keyed by `Model.name.underscore`. `crud` expands to the
+# created, updated and deleted events. For example:
+#
+# project:
+#   - crud

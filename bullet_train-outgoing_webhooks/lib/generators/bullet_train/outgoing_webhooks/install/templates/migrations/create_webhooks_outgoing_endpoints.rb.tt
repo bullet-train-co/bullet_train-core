@@ -1,0 +1,10 @@
+class <%= migration_class_name %> < ActiveRecord::Migration[<%= migration_version_for 5.2 %>]
+  def change
+    create_table :webhooks_outgoing_endpoints do |t|
+      t.references :<%= parent_association %>, foreign_key: <%= parent_foreign_key %><%= parent_key_type_option %>
+      t.text :url
+
+      t.timestamps
+    end
+  end
+end

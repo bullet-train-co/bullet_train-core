@@ -5,11 +5,13 @@ module Webhooks::Outgoing::TeamSupport
     has_many :webhooks_outgoing_endpoints, class_name: "Webhooks::Outgoing::Endpoint", dependent: :destroy
     has_many :webhooks_outgoing_events, class_name: "Webhooks::Outgoing::Event", dependent: :destroy
 
-    before_destroy :mark_for_destruction, prepend: true
+    before_destroy :flag_as_being_destroyed, prepend: true
   end
 
+  # The cache key is versioned by updated_at, which saving an endpoint touches. Without that column a new endpoint
+  # wouldn't receive events until the cached answer expired, so the answer isn't cached.
   def should_cache_endpoints_listening_for_event_type?
-    true
+    has_attribute?(:updated_at)
   end
 
   def endpoint_api_versions_for_event_type(event_type)
@@ -28,7 +30,8 @@ module Webhooks::Outgoing::TeamSupport
     end
   end
 
-  def mark_for_destruction
+  # Not named mark_for_destruction, which would override the Active Record method that nested attributes call.
+  def flag_as_being_destroyed
     # This allows downstream logic to check whether a team is being destroyed in order to bypass webhook issuance.
     update_column(:being_destroyed, true)
   end

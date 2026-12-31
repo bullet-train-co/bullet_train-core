@@ -27,8 +27,10 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "simplecov"
   spec.add_development_dependency "webmock"
   spec.add_development_dependency "minitest-mock"
+  spec.add_development_dependency "sidekiq", ">= 7"
 
   spec.add_dependency "rails", ">= 7.0.0"
   spec.add_dependency "public_suffix"
   spec.add_dependency "bullet_train-routes", ">= 1.45.1"
+  spec.add_dependency "active_hash", ">= 3.3.1", "< 5" # the suite runs 3.3.1, which bullet_train pins; standalone apps get 4.x
 end

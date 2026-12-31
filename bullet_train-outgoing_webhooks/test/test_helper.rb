@@ -11,6 +11,29 @@ require "rails/test_help"
 require "setup/active_record"
 require "setup/endpoints"
 require "webmock/minitest"
+require "minitest/mock"
+
+# Tests never use live DNS: every hostname resolves to one public address unless a test overrides the resolver.
+TEST_PUBLIC_IP = "93.184.215.14"
+Rails.configuration.outgoing_webhooks[:resolver] = ->(_hostname) { [TEST_PUBLIC_IP] }
+
+module OutgoingWebhooksConfigHelper
+  # Temporarily merges settings into `config.outgoing_webhooks` for the duration of the block.
+  def with_webhooks_config(overrides)
+    config = Rails.configuration.outgoing_webhooks
+    original = config.dup
+    config.merge!(overrides)
+    yield
+  ensure
+    config.replace(original)
+  end
+
+  # Runs the block as if the app ran in the named Rails environment.
+  def with_env(name, &block)
+    Rails.stub(:env, ActiveSupport::EnvironmentInquirer.new(name), &block)
+  end
+end
+ActiveSupport::TestCase.include OutgoingWebhooksConfigHelper
 
 # Load fixtures from the engine
 if ActiveSupport::TestCase.respond_to?(:fixture_path=)

@@ -13,8 +13,8 @@ class Webhooks::Outgoing::DeliveryDeactivationTest < ActiveSupport::TestCase
   end
 
   test "#deliver_async calls endpoint.handle_exhausted_delivery_attempts when all delivery attempts have failed" do
-    # Create max available attempts to not trigger deactivation yet
-    create_delivery_attempts(@delivery, @delivery.max_attempts)
+    # Create every attempt but the last, so deactivation isn't triggered yet
+    create_delivery_attempts(@delivery, @delivery.max_attempts - 1)
 
     assert_not @delivery.failed?, "Delivery should not be failed"
     assert @delivery.still_attempting?, "Delivery should be still attempting"
@@ -54,5 +54,25 @@ class Webhooks::Outgoing::DeliveryDeactivationTest < ActiveSupport::TestCase
     end
 
     endpoint_mock.verify
+  end
+
+  test "a delivery job that runs out of attempts marks the endpoint even when its stored URL is no longer allowed" do
+    @endpoint.update_columns(url: "http://127.0.0.1:6379/", consecutive_failed_deliveries: 4)
+    @delivery.update_column(:endpoint_url, "http://127.0.0.1:6379/")
+    # The job makes the last automatic attempt.
+    create_delivery_attempts(@delivery, @delivery.max_attempts - 1)
+    config = Rails.configuration.outgoing_webhooks.merge(
+      automatic_endpoint_deactivation_enabled: true,
+      automatic_endpoint_deactivation_settings: {max_limit: 5, deactivation_in: 3.days}
+    )
+
+    BulletTrain::OutgoingWebhooks::Engine.config.stub(:outgoing_webhooks, config) do
+      Webhooks::Outgoing::DeliveryJob.perform_now(@delivery.reload)
+    end
+
+    @endpoint.reload
+    assert @endpoint.marked_for_deactivation?
+    assert_equal 5, @endpoint.consecutive_failed_deliveries
+    assert_equal "URI is not allowed: http://127.0.0.1:6379/", @delivery.delivery_attempts.order(:id).last.error_message
   end
 end

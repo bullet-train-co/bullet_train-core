@@ -9,8 +9,10 @@
     <% end %>
     <%= render 'shared/fields/super_select', method: :event_type_ids, html_options: {multiple: true},
       choices: @endpoint.valid_event_types.map { |event_type| [event_type.label_string, event_type.id] } %>
-    <%= render 'shared/fields/super_select', method: :scaffolding_absolutely_abstract_creative_concept_id,
-      choices: [['None', '']] + @endpoint.creative_concepts.map { |event_type| [event_type.name, event_type.id] }, other_options: {search: true} %>
+    <% if @endpoint.has_attribute?(:scaffolding_absolutely_abstract_creative_concept_id) %>
+      <%= render 'shared/fields/super_select', method: :scaffolding_absolutely_abstract_creative_concept_id,
+        choices: [['None', '']] + @endpoint.creative_concepts.map { |event_type| [event_type.name, event_type.id] }, other_options: {search: true} %>
+    <% end %>
     <%# 🚅 super scaffolding will insert new fields above this line. %>
   <% end %>
 

@@ -27,8 +27,15 @@
             <% end %>
           <% end %>
 
-          <%= render 'shared/attributes/belongs_to', attribute: :scaffolding_absolutely_abstract_creative_concept %>
-          <%= render 'shared/attributes/code', attribute: :webhook_secret, secret: true %>
+          <%= render 'shared/attributes/belongs_to', attribute: :scaffolding_absolutely_abstract_creative_concept if @endpoint.has_attribute?(:scaffolding_absolutely_abstract_creative_concept_id) %>
+          <%= render 'account/webhooks/outgoing/endpoints/webhook_secret', endpoint: @endpoint, visibility: @webhook_secret_visibility, help: true %>
+          <%= render 'account/webhooks/outgoing/endpoints/signature_method', endpoint: @endpoint %>
+          <% if @endpoint.webhook_secret_rotated_at %>
+            <%= render 'shared/attributes/date_and_time', attribute: :webhook_secret_rotated_at %>
+          <% end %>
+          <% if @endpoint.previous_webhook_secret_active? %>
+            <%= render 'shared/attributes/date_and_time', attribute: :previous_webhook_secret_expires_at %>
+          <% end %>
           <%# 🚅 super scaffolding will insert new fields above this line. %>
         <% end %>
       <% end %>
@@ -37,18 +44,46 @@
         <%= link_to t('.buttons.edit'), [:edit, :account, @endpoint], class: first_button_primary if can? :edit, @endpoint %>
         <%= button_to t('.buttons.destroy'), [:account, @endpoint], method: :delete, class: first_button_primary, data: { turbo_confirm: t('.buttons.confirmations.destroy', model_locales(@endpoint)) } if can? :destroy, @endpoint %>
         <%= link_to t('global.buttons.back'), [:account, @parent, :webhooks_outgoing_endpoints], class: first_button_primary %>
-        <% if can? :edit, @endpoint %>
+        <% if @endpoint.legacy_signature? && @endpoint.has_attribute?(:signature_version) && can?(:edit, @endpoint) %>
+          <%=
+            button_to t('.buttons.upgrade_signature'),
+              upgrade_signature_account_webhooks_outgoing_endpoint_path(@endpoint),
+              method: :post, class: first_button_primary,
+              data: { turbo_confirm: t('.buttons.confirmations.upgrade_signature', model_locales(@endpoint)) }
+          %>
+        <% end %>
+        <% if can? :rotate_secret, @endpoint %>
           <%=
             button_to t('.buttons.rotate_secret'),
               rotate_secret_account_webhooks_outgoing_endpoint_path(@endpoint),
               method: :post, class: first_button_primary,
               data: { turbo_confirm: t('.buttons.confirmations.rotate_secret', model_locales(@endpoint)) }
           %>
+          <%=
+            button_to t('.buttons.rotate_secret_and_revoke'),
+              rotate_secret_account_webhooks_outgoing_endpoint_path(@endpoint, revoke_previous: 1),
+              method: :post, class: first_button_primary,
+              data: { turbo_confirm: t('.buttons.confirmations.rotate_secret_and_revoke', model_locales(@endpoint)) }
+          %>
+          <% if @endpoint.previous_webhook_secret_active? %>
+            <%=
+              button_to t('.buttons.rollback_secret'),
+                rollback_secret_account_webhooks_outgoing_endpoint_path(@endpoint),
+                method: :post, class: first_button_primary,
+                data: { turbo_confirm: t('.buttons.confirmations.rollback_secret', model_locales(@endpoint)) }
+            %>
+            <%=
+              button_to t('.buttons.revoke_previous_secret'),
+                revoke_previous_secret_account_webhooks_outgoing_endpoint_path(@endpoint),
+                method: :post, class: first_button_primary,
+                data: { turbo_confirm: t('.buttons.confirmations.revoke_previous_secret', model_locales(@endpoint)) }
+            %>
+          <% end %>
         <% end %>
       <% end %>
     <% end %>
 
-    <%= render 'account/webhooks/outgoing/deliveries/index', deliveries: @endpoint.deliveries, hide_back: true %>
+    <%= render 'account/webhooks/outgoing/deliveries/index', deliveries: @deliveries, hide_back: true %>
     <%# 🚅 super scaffolding will insert new children above this line. %>
   <% end %>
 <% end %>

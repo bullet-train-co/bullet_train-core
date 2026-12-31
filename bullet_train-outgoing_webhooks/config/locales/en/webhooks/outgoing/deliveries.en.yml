@@ -12,6 +12,8 @@ en:
       edit: Edit Delivery
       update: Update Delivery
       destroy: Remove Delivery
+      redeliver: Redeliver
+      redelivering: Redelivering…
       shorthand:
         show: Details
         edit: Edit
@@ -19,6 +21,8 @@ en:
       confirmations:
         # TODO customize for your use-case.
         destroy: Are you sure you want to remove %{delivery_name}? This will also remove it's associated data. This can't be undone.
+        redeliver: "Send this event to %{endpoint_url} now? If the receiver already processed it, it may process it twice."
+        redeliver_pending: "Send this event to %{endpoint_url} now? If it fails, the automatic attempts that remain still run as scheduled. If the receiver already processed it, it may process it twice."
     fields: &fields
       id:
         _: &id Delivery ID
@@ -88,10 +92,12 @@ en:
       fields: *fields
       buttons: *buttons
     show:
-      section: "Delivery of Event <code>%{delivery_name}</code> to %{endpoint_name}"
+      # `_html` makes Rails escape the interpolated names. The endpoint name is user input.
+      section_html: "Delivery of Event <code>%{delivery_name}</code> to %{endpoint_name}"
       header: Webhook Delivery Details
       description: Below are the available details for the event we've attempted to deliver.
       manage_description: You'll also find options for updating these details or removing %{delivery_name} from %{endpoint_name} entirely.
+      redelivery_blocked_by_deactivation: This endpoint is deactivated, so this delivery can't be redelivered. Reactivate the endpoint first if it's ready to receive webhooks again.
       fields: *fields
       buttons: *buttons
     form: &form
@@ -111,6 +117,13 @@ en:
       created: Delivery was successfully created.
       updated: Delivery was successfully updated.
       destroyed: Delivery was successfully destroyed.
+      redelivery:
+        queued: A new delivery attempt was queued. Reload this page in a moment to see its result.
+        in_progress: A delivery attempt is already in progress. Reload this page in a moment to see its result.
+        changed: This delivery has had another attempt since this page loaded, so it wasn't sent again. Check the latest attempt below before you redeliver it.
+        delivered: This delivery has already been delivered, so it wasn't sent again.
+        duplicate: This delivery is marked as a duplicate of another delivery, so it can't be redelivered.
+        endpoint_deactivated: This endpoint is deactivated, so the delivery wasn't redelivered. Reactivate the endpoint first if it's ready to receive webhooks again.
   account:
     webhooks:
       outgoing:

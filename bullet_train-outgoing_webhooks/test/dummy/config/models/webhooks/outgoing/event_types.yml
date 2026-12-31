@@ -9,3 +9,6 @@ invitation:
   - crud
 membership:
   - crud
+# The event type the gem's own tests create endpoints and events with (see test/setup/create_webhooks_test_helper.rb).
+fake-thing:
+  - create

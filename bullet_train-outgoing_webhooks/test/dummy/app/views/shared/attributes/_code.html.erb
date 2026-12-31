@@ -1,0 +1,4 @@
+<%# Stand-in for the theme's attribute partial, so tests can render the gem's partials without a theme. %>
+<% object ||= current_attributes_object %>
+<% source ||= nil %>
+<code data-attribute="<%= attribute %>"><%= object.public_send(source || attribute) %></code>
