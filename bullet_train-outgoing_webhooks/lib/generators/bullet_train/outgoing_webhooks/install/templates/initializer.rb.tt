@@ -4,7 +4,7 @@ BulletTrain::OutgoingWebhooks.parent_class = "<%= parent_class %>"
 # The engine's account pages and REST API (bundled_account_ui, bundled_api) need Bullet Train's controllers, views and
 # authorization, so they're off in apps without Bullet Train: the engine draws no routes for them and doesn't load
 # their controllers. Build your own UI on the models instead; see
-# https://bullettrain.co/docs/webhooks/outgoing/standalone.
+# https://github.com/bullet-train-co/bullet_train-core/tree/main/bullet_train-outgoing_webhooks#building-your-own-ui-or-api
 
 # Requests carry their signature in headers named after this, such as X-Webhook-Bullet-Train-Signature. Pick your
 # own name before receivers depend on it:

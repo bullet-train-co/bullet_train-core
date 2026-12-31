@@ -7,8 +7,7 @@ default:
     Membership:
       - read
       - search
-    # Mirrors the starter app: every team member can manage endpoints. See "Permissions" in
-    # bullet_train/docs/webhooks/outgoing.md.
+    # Mirrors the starter app: every team member can manage endpoints.
     Webhooks::Outgoing::Endpoint: manage
 
 crud_role:
