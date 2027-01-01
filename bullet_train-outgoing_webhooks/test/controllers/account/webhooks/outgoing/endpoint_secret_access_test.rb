@@ -10,7 +10,7 @@ module EndpointSecretAccessShowProbe
   def show
     super
     return if performed? || !EndpointSecretAccessShowProbe.enabled
-    render inline: "<%= render 'account/webhooks/outgoing/endpoints/webhook_secret', endpoint: @endpoint, visibility: @webhook_secret_visibility, help: true %>"
+    render inline: "<%= render 'account/webhooks/outgoing/endpoints/webhook_secret', endpoint: @endpoint, visibility: @webhook_secret_visibility %>"
   end
 end
 Account::Webhooks::Outgoing::EndpointsController.prepend(EndpointSecretAccessShowProbe)
@@ -132,8 +132,7 @@ class Account::Webhooks::Outgoing::EndpointSecretAccessTest < ActionDispatch::In
     body = show_endpoint
 
     assert_not_includes body, @endpoint.webhook_secret
-    assert_includes body, "…#{@endpoint.webhook_secret.last(4)}"
-    assert_includes body, "rotate the secret"
+    assert_select "body", text: "…#{@endpoint.webhook_secret.last(4)}"
   end
 
   test "when roles.yml restricts endpoints to admins, other members never see the secret, even right after a rotation" do

@@ -33,6 +33,14 @@ class BulletTrain::OutgoingWebhooksTest < ActiveSupport::TestCase
     end
   end
 
+  test "validate_configuration! accepts only an ordered list of positive, finite retry delays" do
+    [[], [20, 5.minutes]].each { |schedule| validate!(reattempt_schedule: schedule) }
+    [false, 10, [0], [-1.second], [1, "2"], [Float::INFINITY]].each do |schedule|
+      error = assert_raises(ArgumentError) { validate!(reattempt_schedule: schedule) }
+      assert_includes error.message, "reattempt_schedule"
+    end
+  end
+
   test "validate_configuration! rejects a resolver it can't call with a hostname" do
     [:sytem, "system", ->(_hostname, _family) {}, -> {}, Object.new].each do |resolver|
       error = assert_raises(ArgumentError) { validate!(resolver: resolver) }

@@ -1,4 +1,5 @@
 require "net/http"
+require "time"
 
 module Webhooks::Outgoing::DeliveryAttemptSupport
   extend ActiveSupport::Concern
@@ -46,7 +47,7 @@ module Webhooks::Outgoing::DeliveryAttemptSupport
     has_one BulletTrain::OutgoingWebhooks.parent_association, through: :delivery
     scope :successful, -> { where(response_code: SUCCESS_RESPONSE_CODES) }
     # Every attempt except manual redeliveries: the first one, and one after each delay in
-    # `Delivery::ATTEMPT_SCHEDULE`. Only these use up the schedule.
+    # `Delivery.reattempt_schedule`. Only these use up the schedule.
     scope :automatic, -> { manual_tracked? ? where(manual: false) : all }
 
     # A new attempt shows the next number, but the stored one is taken when the row is inserted: attempts that
@@ -92,6 +93,15 @@ module Webhooks::Outgoing::DeliveryAttemptSupport
 
   def failed?
     !(successful? || still_attempting?)
+  end
+
+  # A receiver can ask us to wait up to a day, in seconds or until an HTTP date. Treat malformed values as absent.
+  def retry_after
+    return unless @retry_after
+    seconds = /\A[0-9]+\z/.match?(@retry_after) ? @retry_after.to_i : Time.httpdate(@retry_after) - Time.current
+    [seconds, 24.hours.to_i].min if seconds.positive?
+  rescue ArgumentError
+    nil
   end
 
   def attempt
@@ -169,17 +179,27 @@ module Webhooks::Outgoing::DeliveryAttemptSupport
     manual? ? "#{attempt_number.ordinalize} Attempt (Manual)" : "#{attempt_number.ordinalize} Attempt"
   end
 
-  # Adds the signature, timestamp and event ID headers with the endpoint's signature method. Legacy endpoints get
-  # exactly the headers they always got. See `BulletTrain::OutgoingWebhooks::Signature`.
+  # Keep the endpoint's existing headers, and sign the same bytes, ID and timestamp for Standard Webhooks.
   def add_signature_headers(request, body)
     namespace = Rails.configuration.outgoing_webhooks[:webhook_headers_namespace]
     endpoint = delivery.endpoint
-    signed = BulletTrain::OutgoingWebhooks::Signature.sign_request(body, endpoint.active_signing_secrets,
-      id: delivery.event.uuid, version: endpoint.signature_method)
+    secrets = endpoint.active_signing_secrets
+    id = delivery.event.uuid
+    signed = BulletTrain::OutgoingWebhooks::Signature.sign_request(body, secrets, id: id, version: endpoint.signature_method)
 
     request.add_field("#{namespace}-Signature", signed[:signature])
     request.add_field("#{namespace}-Timestamp", signed[:timestamp])
-    request.add_field("#{namespace}-Id", delivery.event.uuid)
+    request.add_field("#{namespace}-Id", id)
+
+    # An app may already be using these case-insensitive names for its Bullet Train signatures.
+    return if namespace.to_s.casecmp?("Webhook")
+
+    signatures = secrets.map do |secret|
+      BulletTrain::OutgoingWebhooks::Signature.standard_signature(body, secret, id: id, timestamp: signed[:timestamp])
+    end
+    request.add_field("Webhook-Signature", signatures.join(" "))
+    request.add_field("Webhook-Timestamp", signed[:timestamp])
+    request.add_field("Webhook-Id", id)
   end
 
   private
@@ -231,6 +251,7 @@ module Webhooks::Outgoing::DeliveryAttemptSupport
       http.request(request) do |response|
         self.response_code = response.code
         self.response_message = storable(response.message, MAX_STORED_MESSAGE_BYTES)
+        @retry_after = response["Retry-After"]&.strip
         response.read_body do |chunk|
           remaining = max_bytes - body.bytesize
           if chunk.bytesize > remaining

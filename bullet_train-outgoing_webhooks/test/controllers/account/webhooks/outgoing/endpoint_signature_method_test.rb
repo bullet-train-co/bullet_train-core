@@ -113,18 +113,14 @@ class Account::Webhooks::Outgoing::EndpointSignatureMethodTest < ActionDispatch:
     assert_not routes.any? { it.match?(/downgrade|legacy_signature/) }
   end
 
-  test "the endpoint page shows the signature method read-only, without version jargon" do
+  test "only legacy endpoints show the read-only signature method" do
     current = create_endpoint(team: @team, name: "current")
     render_for = ->(endpoint) { ApplicationController.render(partial: "account/webhooks/outgoing/endpoints/signature_method", locals: {endpoint: endpoint}) }
 
     legacy_html = render_for.call(@endpoint)
-    current_html = render_for.call(current)
-
     assert_includes legacy_html, "Legacy"
-    assert_includes current_html, "Current"
-    [legacy_html, current_html].each do |html|
-      assert_no_match(/v1|v2/i, html)
-      assert_not_includes html, "<select", "the method is not selectable"
-    end
+    assert_no_match(/v1|v2/i, legacy_html)
+    assert_not_includes legacy_html, "<select", "the method is not selectable"
+    assert_empty render_for.call(current).strip
   end
 end

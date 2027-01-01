@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_28_000001) do
+ActiveRecord::Schema[8.0].define(version: 2027_01_01_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -114,6 +114,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_28_000001) do
     t.datetime "updated_at", precision: nil, null: false
     t.datetime "delivered_at", precision: nil
     t.bigint "duplicate_of_id"
+    t.datetime "retry_schedule_ends_at"
     t.index ["created_at"], name: "index_webhooks_outgoing_deliveries_on_created_at"
     t.index ["duplicate_of_id"], name: "index_webhooks_outgoing_deliveries_on_duplicate_of_id", where: "(duplicate_of_id IS NOT NULL)"
     t.index ["endpoint_id", "event_id"], name: "index_webhooks_outgoing_deliveries_unique_endpoint_event", unique: true, where: "(duplicate_of_id IS NULL)"

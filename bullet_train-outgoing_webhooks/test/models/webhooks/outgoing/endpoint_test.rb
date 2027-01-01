@@ -1,8 +1,54 @@
 require "test_helper"
 
 class Webhooks::Outgoing::EndpointTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @team = Team.create!(name: "test-team")
+  end
+
+  test "a ping goes only to its own endpoint, even with subscriptions and a second endpoint listening for everything" do
+    listener = @team.webhooks_outgoing_endpoints.create!(name: "All events", url: "https://example.com/all")
+    url = "https://example.com/test"
+    stub_request(:post, url).to_return(status: 204)
+    endpoint = nil
+    with_webhooks_config(automatic_pings_enabled: true) do
+      perform_enqueued_jobs do
+        endpoint = @team.webhooks_outgoing_endpoints.create!(name: "Filtered", url: url, event_type_ids: ["membership.created"])
+      end
+    end
+
+    delivery = endpoint.deliveries.sole
+    assert delivery.delivered?
+    event = delivery.event
+    assert_equal "ping", event.event_type.id
+    assert_equal endpoint.api_version, event.api_version
+    assert_equal({"event_id" => event.uuid, "event_type" => "ping", "subject_type" => "Webhooks::Outgoing::Endpoint",
+                  "subject_id" => endpoint.id, "data" => {}}, event.payload)
+    assert_requested :post, url, body: event.payload.to_json, times: 1
+    assert_not_includes endpoint.valid_event_types.map(&:id), "ping"
+    assert_no_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob) { event.deliver }
+    assert_empty listener.deliveries
+  end
+
+  test "committed setting changes and reactivation ping, but bookkeeping, no-ops and inactive endpoints don't" do
+    endpoint = @team.webhooks_outgoing_endpoints.create!(name: "Test", url: "https://example.com/old")
+    with_webhooks_config(automatic_pings_enabled: true) do
+      endpoint.update!(url: "https://example.com/new", name: "New")
+      assert_equal "https://example.com/new", endpoint.deliveries.sole.endpoint_url
+      endpoint.update!(event_type_ids: ["membership.created"])
+      assert_equal 2, endpoint.events.count
+
+      assert_no_difference -> { Webhooks::Outgoing::Event.count } do
+        endpoint.update!(name: "New")
+        endpoint.mark_for_deactivation!
+        endpoint.deactivate!
+        endpoint.update!(name: "While inactive")
+        assert_nil endpoint.ping
+      end
+      endpoint.reactivate!
+      assert_equal 3, endpoint.events.where(event_type_id: "ping").count
+    end
   end
 
   test "#event_types accepts and returns existent EventTypes" do

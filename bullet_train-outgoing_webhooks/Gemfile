@@ -6,6 +6,10 @@ gemspec
 
 gem "sqlite3"
 
+group :mysql, optional: true do
+  gem "mysql2", require: false
+end
+
 gem "sprockets-rails"
 
 gem "jbuilder"

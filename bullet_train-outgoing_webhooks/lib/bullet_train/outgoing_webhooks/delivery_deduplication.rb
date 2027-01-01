@@ -79,11 +79,15 @@ module BulletTrain
         end
 
         connection = Webhooks::Outgoing::Delivery.connection
-        algorithm = (:concurrently unless connection.transaction_open?)
+        algorithm = (:concurrently if connection.adapter_name == "PostgreSQL" && !connection.transaction_open?)
         connection.remove_index TABLE, name: UNIQUE_INDEX_NAME, algorithm: algorithm if unique_index
         begin
-          connection.add_index TABLE, [:endpoint_id, :event_id], unique: true, where: "duplicate_of_id IS NULL",
-            name: UNIQUE_INDEX_NAME, algorithm: algorithm
+          if connection.supports_partial_index?
+            connection.add_index TABLE, [:endpoint_id, :event_id], unique: true, where: "duplicate_of_id IS NULL",
+              name: UNIQUE_INDEX_NAME, algorithm: algorithm
+          else
+            connection.add_index TABLE, [:endpoint_id, :canonical_event_id], unique: true, name: UNIQUE_INDEX_NAME
+          end
         rescue ActiveRecord::RecordNotUnique
           # The failed concurrent build leaves an invalid index behind, which enforces nothing.
           connection.remove_index TABLE, name: UNIQUE_INDEX_NAME, algorithm: algorithm, if_exists: true
@@ -103,6 +107,7 @@ module BulletTrain
       # IndexDefinition#valid? needs Rails 7.1, so this asks PostgreSQL.
       def unique_index_exists?
         connection = Webhooks::Outgoing::Delivery.connection
+        return connection.index_name_exists?(TABLE, UNIQUE_INDEX_NAME) unless connection.adapter_name == "PostgreSQL"
         !!connection.select_value("SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass(#{connection.quote(UNIQUE_INDEX_NAME)})")
       end
 

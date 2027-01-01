@@ -29,14 +29,24 @@ module Webhooks::Outgoing::DeliverySupport
     scope :canonical, -> { column_names.include?("duplicate_of_id") ? where(duplicate_of_id: nil) : all }
   end
 
+  # The Standard Webhooks example: one immediate attempt, then these waits after successive failures.
   ATTEMPT_SCHEDULE = {
-    1 => 15.seconds,
-    2 => 1.minute,
-    3 => 5.minutes,
-    4 => 15.minutes,
-    5 => 1.hour,
-    6 => 24.hours,
+    1 => 5.seconds,
+    2 => 5.minutes,
+    3 => 30.minutes,
+    4 => 2.hours,
+    5 => 5.hours,
+    6 => 10.hours,
+    7 => 14.hours,
+    8 => 20.hours,
+    9 => 24.hours,
   }
+
+  class_methods do
+    def reattempt_schedule
+      Rails.configuration.outgoing_webhooks[:reattempt_schedule] || ATTEMPT_SCHEDULE.values
+    end
+  end
 
   # An attempt that still has no result this long after it was claimed is treated as abandoned, e.g. because its
   # worker stopped during the request, and a retry of its job sends it again. It must be longer than an attempt takes.
@@ -47,14 +57,24 @@ module Webhooks::Outgoing::DeliverySupport
   end
 
   def next_reattempt_delay
-    ATTEMPT_SCHEDULE[automatic_attempt_count]
+    count = automatic_attempt_count
+    self.class.reattempt_schedule[count - 1] if count.positive?
   end
 
-  def deliver_async
+  def deliver_async(retry_after: nil)
     if still_attempting?
+      wait = next_reattempt_delay
+      if wait && retry_after && retry_after > wait.to_f
+        wait = retry_after
+        # Only a longer wait changes the normal expiry. Keep this delivery through the rest of its schedule.
+        if has_attribute?(:retry_schedule_ends_at)
+          remaining = self.class.reattempt_schedule.drop(automatic_attempt_count)
+          update_columns(retry_schedule_ends_at: Time.current + wait + remaining.sum(&:to_f))
+        end
+      end
       # The job carries the automatic attempt count it was scheduled for, so it does nothing if that attempt has
       # been made by the time it runs. Manual redeliveries in between don't change that count.
-      Webhooks::Outgoing::DeliveryJob.perform_later_for(self, wait: next_reattempt_delay)
+      Webhooks::Outgoing::DeliveryJob.perform_later_for(self, wait: wait)
     else
       # All delivery attempts have now failed, should we deactivate the endpoint?
       endpoint.handle_exhausted_delivery_attempts
@@ -83,7 +103,7 @@ module Webhooks::Outgoing::DeliverySupport
         # This runs before a result is saved. If scheduling the reattempt fails, the attempt keeps no result, so a
         # retry of this job sends it again instead of the schedule ending here.
         if continue_schedule && !attempt.successful? && still_attempting?
-          deliver_async
+          deliver_async(retry_after: attempt.retry_after)
           reattempt_scheduled = true
         end
       end
@@ -102,12 +122,9 @@ module Webhooks::Outgoing::DeliverySupport
     end
   end
 
-  # Whether a person can ask for this delivery to be sent again right now, either after it failed for good or while
-  # it waits for a scheduled reattempt.
+  # People can explicitly replay a success. Automatic attempts still stop at the first success.
   def redeliverable?
-    return false if delivered?
-    return false if duplicate?
-    endpoint.active?
+    !duplicate? && endpoint.active?
   end
 
   # Queues an immediate delivery attempt to the endpoint's current URL and returns :queued, or a symbol saying why it
@@ -115,7 +132,6 @@ module Webhooks::Outgoing::DeliverySupport
   # page can't send twice: only one redelivery for a given attempt count sends. The attempt is recorded as manual, so
   # it doesn't use up an automatic attempt, and a reattempt that is already scheduled still runs if it fails.
   def redeliver(expected_attempt_count:)
-    return :delivered if delivered?
     return :duplicate if duplicate?
     return :endpoint_deactivated if endpoint.deactivated?
     return :in_progress if delivery_attempts.order(:id).last&.in_flight?
@@ -133,7 +149,7 @@ module Webhooks::Outgoing::DeliverySupport
     has_attribute?(:preloaded_attempt_count) ? self[:preloaded_attempt_count] : attempt_counts.first
   end
 
-  # The attempts that use up ATTEMPT_SCHEDULE: every attempt except manual redeliveries.
+  # The attempts that use up the schedule: every attempt except manual redeliveries.
   def automatic_attempt_count
     return self[:preloaded_automatic_attempt_count] if has_attribute?(:preloaded_automatic_attempt_count)
     return attempt_count unless Webhooks::Outgoing::DeliveryAttempt.manual_tracked?
@@ -162,8 +178,8 @@ module Webhooks::Outgoing::DeliverySupport
   end
 
   def attempts_schedule_period_elapsed?
-    max_attempts_period = ATTEMPT_SCHEDULE.values.sum
-    created_at < max_attempts_period.ago
+    return retry_schedule_ends_at < Time.current if has_attribute?(:retry_schedule_ends_at) && retry_schedule_ends_at
+    created_at < Time.current - self.class.reattempt_schedule.sum(&:to_f)
   end
 
   # This method is used to display delivery statuses in the UI.
@@ -178,9 +194,9 @@ module Webhooks::Outgoing::DeliverySupport
     event.short_uuid
   end
 
-  # The first attempt, then one retry after each delay in ATTEMPT_SCHEDULE. Manual redeliveries come on top.
+  # The first attempt, then one retry after each delay. Manual redeliveries come on top.
   def max_attempts
-    ATTEMPT_SCHEDULE.size + 1
+    self.class.reattempt_schedule.size + 1
   end
 
   def mark_as_delivered!
@@ -196,15 +212,18 @@ module Webhooks::Outgoing::DeliverySupport
   # `:in_progress`, or nil when there's nothing to send.
   def claim_attempt(force:, expected_attempt_count:, manual:)
     return if duplicate?
-    return if delivered?
+    return if delivered? && !manual
     return if endpoint.deactivated? && !force
 
     latest = delivery_attempts.order(:id).last
-    if latest&.successful?
+    if !delivered? && latest&.successful?
       # Its success was saved, but marking the delivery delivered failed.
       mark_as_delivered!
       return
     end
+
+    # A shorter schedule may have taken effect since this job was queued.
+    return if !manual && expected_attempt_count && expected_attempt_count >= max_attempts
 
     # Until the `manual` column exists, a redelivery is recorded and counted like an automatic attempt.
     manual &&= Webhooks::Outgoing::DeliveryAttempt.manual_tracked?
@@ -234,9 +253,9 @@ module Webhooks::Outgoing::DeliverySupport
     end
     return unless attempt
 
-    # The automatic attempts are the first one and one after each delay in ATTEMPT_SCHEDULE. If one of them fails,
-    # the schedule continues, or ends and counts toward deactivation. A redelivery does neither.
-    [attempt, !manual && expected_attempt_count <= ATTEMPT_SCHEDULE.size]
+    # If an automatic attempt fails, the schedule continues, or ends and counts toward deactivation.
+    # A redelivery does neither.
+    [attempt, !manual && !delivered? && expected_attempt_count < max_attempts]
   end
 
   # Every attempt and the automatic ones, counted by one statement, so a request that reads both runs it once.

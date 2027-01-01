@@ -2,6 +2,17 @@
 
 Changes to `bullet_train-outgoing_webhooks`. Earlier releases are in the [GitHub releases](https://github.com/bullet-train-co/bullet_train-core/releases) of bullet_train-core.
 
+## Unreleased
+
+Run the [install generator and migrate](../bullet_train/docs/webhooks/outgoing/upgrading.md#4-run-the-install-generator-and-migrate) to keep delayed retries in delivery history until their schedule ends.
+
+- Requests now carry [Standard Webhooks signatures](../bullet_train/docs/webhooks/outgoing/signatures.md#standard-webhooks) alongside the existing headers. Receivers can use the same secret.
+- Active endpoints receive a signed [`ping`](../bullet_train/docs/webhooks/outgoing.md#pings) on registration, configuration changes and reactivation. Users can also send a ping from the endpoint page or API. Set `config.outgoing_webhooks[:automatic_pings_enabled] = false` to send only manual pings.
+- The default [retry schedule](../bullet_train/docs/webhooks/outgoing/delivery.md#retry-schedule) now allows 10 attempts over about three days, up from 7 in about 25 hours. Apps can override it with `config.outgoing_webhooks[:reattempt_schedule]`. A failed response's `Retry-After` header can extend the wait up to 24 hours without adding attempts.
+- Users can [redeliver a successful event or a time range](../bullet_train/docs/webhooks/outgoing/delivery.md#manual-redelivery). The range form starts in the team's time zone. A background job finds matching deliveries and excludes successes unless the user selects them.
+- The endpoint page offers **Rotate Secret** and **Revoke Previous Secret** as separate steps.
+- Outgoing webhooks now support SQLite with JSON functions and MySQL 8.0.13 or later alongside PostgreSQL.
+
 ## 1.47.0
 
 Upgrading an existing application takes several steps. Follow the [Upgrade Guide](../bullet_train/docs/webhooks/outgoing/upgrading.md).

@@ -96,6 +96,8 @@ module BulletTrain
           # `encrypt_webhook_secrets` has run. Applies only to webhook secrets, unlike the global
           # `config.active_record.encryption.support_unencrypted_data`.
           support_unencrypted_webhook_secrets: true,
+          # Send a ping when an active endpoint is registered or its settings change. Manual pings are always available.
+          automatic_pings_enabled: true,
           # Deactivates an endpoint whose deliveries keep failing, after emailing its owner. See
           # docs/webhooks/outgoing/endpoint-deactivation.md. Set to false to keep sending to failing endpoints.
           automatic_endpoint_deactivation_enabled: true,
@@ -103,13 +105,15 @@ module BulletTrain
             max_limit: 50,
             deactivation_in: 3.days
           },
+          # Delays between automatic attempts. nil uses Delivery::ATTEMPT_SCHEDULE, [] sends just once.
+          reattempt_schedule: nil,
           # Delivery history retention, applied by `Webhooks::Outgoing::DeliveryHistoryCleanupJob`. Deliveries, their
           # attempts (with stored response bodies) and events are deleted once they were created and last updated more
           # than these periods ago. Each period is a duration, or `nil` to keep that history forever.
           # Delivered deliveries:
           delivery_retention_period: 7.days,
           # Deliveries never delivered, whatever their attempt count, and deliveries marked as duplicates. Must be
-          # longer than the retry schedule (about 25 hours), so no scheduled retry is deleted:
+          # longer than the sum of the retry delays, so no scheduled retry is deleted:
           failed_delivery_retention_period: 30.days,
           # Rows deleted per short transaction.
           retention_batch_size: 1000,

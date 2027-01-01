@@ -28,9 +28,17 @@ payment.generate_webhook(:succeeded)
 
 By default, a webhook's `data` is its subject's API serialization, so webhooks carry the same attributes as your REST API.
 
+## Pings
+
+An active endpoint receives a signed `ping` when it's registered, when its name, URL, API version or subscriptions change, and when it's reactivated. Only that endpoint receives the ping, regardless of subscriptions. The subject is the endpoint and `data` is `{}`. No settings or secrets are sent. Respond with a 2XX status. Pings appear in delivery history and follow the normal retry schedule.
+
+Anyone who can update the endpoint can use **Send Ping** on its page or `POST /api/v1/webhooks/outgoing/endpoints/:id/ping`. The API returns `202` with the `event_id`, or `409` if the endpoint is deactivated. In a standalone application, call `endpoint.ping` to queue a ping and get the event back.
+
+To turn off automatic pings without disabling manual ones, set `config.outgoing_webhooks[:automatic_pings_enabled] = false` in `config/application.rb`.
+
 ## Delivery
 
-Webhooks are [delivered asynchronously in a background job](/docs/webhooks/outgoing/delivery.md), and reattempted on a schedule when they fail. Users can manually reattempt failed deliveries. Delivery history is pruned on a schedule.
+Bullet Train delivers webhooks in [background jobs](/docs/webhooks/outgoing/delivery#queues). By default, it [tries up to 10 times over about three days](/docs/webhooks/outgoing/delivery#retry-schedule), stopping at the first success. Users can [redeliver an event or a time range](/docs/webhooks/outgoing/delivery#manual-redelivery), including successful deliveries. Bullet Train keeps delivery history until you [schedule cleanup](/docs/webhooks/outgoing/delivery#delivery-history-retention).
 
 ## Security
 

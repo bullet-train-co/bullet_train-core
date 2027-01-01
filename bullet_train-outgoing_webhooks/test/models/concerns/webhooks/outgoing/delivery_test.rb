@@ -10,36 +10,105 @@ class Webhooks::Outgoing::DeliveryTest < ActiveSupport::TestCase
     @event = Webhooks::Outgoing::Event.create!(team: @team, subject: @subject, api_version: "1")
   end
 
-  test "#deliver_async schedule jobs" do
-    delivery = Webhooks::Outgoing::Delivery.create!(endpoint: @endpoint, event: @event)
+  test "the default schedule makes ten attempts over about three days" do
     freeze_time
+    stub_request(:post, @endpoint.url).to_return(status: 500)
+    delivery = @endpoint.deliveries.create!(event: @event, endpoint_url: @endpoint.url)
 
-    # first job runs immediately
-    assert_enqueued_with(job: Webhooks::Outgoing::DeliveryJob, at: nil) do
-      delivery.deliver_async
+    assert_enqueued_with(job: Webhooks::Outgoing::DeliveryJob, at: nil) { delivery.deliver_async }
+    [5.seconds, 5.minutes, 30.minutes, 2.hours, 5.hours, 10.hours, 14.hours, 20.hours, 24.hours].each do |delay|
+      perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob, at: Time.current)
+      assert_enqueued_with(job: Webhooks::Outgoing::DeliveryJob, at: delay.from_now)
+      travel delay
     end
 
-    # shedule other jobs with the delays from ATTEMPT_SCHEDULE
-    Webhooks::Outgoing::Delivery::ATTEMPT_SCHEDULE.each do |attempt, delay|
-      delivery.reload
-      delivery.delivery_attempts.create!(attempt_number: attempt, response_code: 500, error_message: "error")
-      assert_enqueued_with(job: Webhooks::Outgoing::DeliveryJob, at: delay.from_now) do
-        delivery.deliver_async
-      end
-    end
-
-    assert_equal Webhooks::Outgoing::Delivery::ATTEMPT_SCHEDULE.size, Webhooks::Outgoing::DeliveryAttempt.count, "amount of attempts should e equal to ATTEMPT_SCHEDULE"
+    refute delivery.reload.failed_or_not_attempted_or_elapsed?
+    perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob, at: Time.current)
+    assert_requested :post, @endpoint.url, times: 10
+    assert_equal 10, delivery.max_attempts
+    assert delivery.reload.failed?
+    assert_no_enqueued_jobs only: Webhooks::Outgoing::DeliveryJob
   end
 
-  test "a failing endpoint gets max_attempts requests: the first attempt and one retry per scheduled delay" do
+  test "a custom schedule sets the wait after each failure, the elapsed period and the last automatic attempt" do
+    freeze_time
     stub_request(:post, @endpoint.url).to_return(status: 500)
-    delivery = Webhooks::Outgoing::Delivery.create!(endpoint: @endpoint, event: @event, endpoint_url: @endpoint.url)
+    delivery = @endpoint.deliveries.create!(event: @event, endpoint_url: @endpoint.url)
 
-    perform_enqueued_jobs { delivery.deliver }
+    with_webhooks_config(reattempt_schedule: [37, 3.minutes]) do
+      assert_equal 3, delivery.max_attempts
+      assert_enqueued_with(job: Webhooks::Outgoing::DeliveryJob, at: nil) { delivery.deliver_async }
+      perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
+      assert_enqueued_with(job: Webhooks::Outgoing::DeliveryJob, at: 37.seconds.from_now)
+      travel 37.seconds
+      perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
+      assert_enqueued_with(job: Webhooks::Outgoing::DeliveryJob, at: 3.minutes.from_now)
+      refute delivery.attempts_schedule_period_elapsed?
 
-    assert_requested :post, @endpoint.url, times: 1 + Webhooks::Outgoing::Delivery::ATTEMPT_SCHEDULE.size
-    assert_equal 1 + Webhooks::Outgoing::Delivery::ATTEMPT_SCHEDULE.size, delivery.max_attempts
-    assert delivery.reload.failed?
+      travel 181.seconds
+      assert delivery.attempts_schedule_period_elapsed?
+      perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
+      assert_requested :post, @endpoint.url, times: 3
+      assert delivery.reload.failed?
+      assert_equal 1, @endpoint.reload.consecutive_failed_deliveries
+      assert_no_enqueued_jobs only: Webhooks::Outgoing::DeliveryJob
+    end
+  end
+
+  test "Retry-After delays an existing retry, in seconds or until an HTTP date, and keeps it in history" do
+    freeze_time
+    stub_request(:post, @endpoint.url).to_return(
+      {status: 429, headers: {"Retry-After" => "600"}},
+      {status: 503, headers: {"Retry-After" => 30.minutes.from_now.httpdate}},
+      {status: 503, headers: {"Retry-After" => "600"}}
+    )
+    delivery = @endpoint.deliveries.create!(event: @event, endpoint_url: @endpoint.url)
+    with_webhooks_config(reattempt_schedule: [10, 20], failed_delivery_retention_period: 1.minute) do
+      assert_enqueued_with(job: Webhooks::Outgoing::DeliveryJob, at: 10.minutes.from_now) { delivery.deliver }
+      travel 5.minutes
+      refute delivery.reload.failed_or_not_attempted_or_elapsed?
+      assert_equal 0, BulletTrain::OutgoingWebhooks::DeliveryHistoryRetention.prune[:deliveries]
+      travel 5.minutes
+      perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
+      assert_enqueued_with(job: Webhooks::Outgoing::DeliveryJob, at: 20.minutes.from_now)
+      travel 20.minutes
+      perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
+      assert_no_enqueued_jobs only: Webhooks::Outgoing::DeliveryJob
+      assert delivery.reload.failed?
+      travel 61.seconds
+      assert_equal 1, BulletTrain::OutgoingWebhooks::DeliveryHistoryRetention.prune[:deliveries]
+    end
+  end
+
+  test "Retry-After can't shorten a scheduled wait, postpone it indefinitely, or retry a success" do
+    freeze_time
+    headers = ["1", "-60", "120 seconds", 1.hour.ago.httpdate, "9999999999"]
+    stub_request(:post, @endpoint.url).to_return(
+      *headers.map { |value| {status: 503, headers: {"Retry-After" => value}} },
+      {status: 200, headers: {"Retry-After" => "9999999"}}
+    )
+    delivery = @endpoint.deliveries.create!(event: @event, endpoint_url: @endpoint.url)
+    [5.seconds, 5.minutes, 30.minutes, 2.hours, 24.hours].each do |delay|
+      assert_enqueued_with(job: Webhooks::Outgoing::DeliveryJob, at: delay.from_now) { delivery.deliver }
+    end
+    assert_no_enqueued_jobs { delivery.deliver }
+    assert delivery.delivered?
+  end
+
+  test "an empty schedule sends once and ignores a retry queued under a longer schedule" do
+    stub_request(:post, @endpoint.url).to_return(status: 500)
+    delivery = @endpoint.deliveries.create!(event: @event, endpoint_url: @endpoint.url)
+    delivery.deliver
+    with_webhooks_config(reattempt_schedule: []) do
+      perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
+      assert_requested :post, @endpoint.url, times: 1
+      assert delivery.reload.failed?
+
+      another = Webhooks::Outgoing::Event.create!(team: @team, subject: @subject, api_version: 1)
+      perform_enqueued_jobs { @endpoint.deliveries.create!(event: another, endpoint_url: @endpoint.url).deliver_async }
+      assert_requested :post, @endpoint.url, times: 2
+      assert_no_enqueued_jobs only: Webhooks::Outgoing::DeliveryJob
+    end
   end
 
   test "#deliver does not attempt delivery when endpoint is deactivated" do

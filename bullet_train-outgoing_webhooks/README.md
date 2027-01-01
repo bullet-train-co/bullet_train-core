@@ -5,6 +5,7 @@ Outgoing webhooks for Rails applications. Your models automatically issue events
 ## Functionality
 
 - Issues [`created`, `updated` and `deleted` events](../bullet_train/docs/webhooks/outgoing.md#event-types) for your models, plus any [custom events](../bullet_train/docs/webhooks/outgoing.md#custom-event-types) you define.
+- [Pings an endpoint](../bullet_train/docs/webhooks/outgoing.md#pings) on registration, when its settings change and on request.
 - [Delivers in background jobs](../bullet_train/docs/webhooks/outgoing/delivery.md) on a [dedicated queue](../bullet_train/docs/webhooks/outgoing/delivery.md#queues), with automatic retries and [manual redelivery](../bullet_train/docs/webhooks/outgoing/delivery.md#manual-redelivery).
 - [Signs every request](../bullet_train/docs/webhooks/outgoing/signatures.md), and lets your users [rotate their secret](../bullet_train/docs/webhooks/outgoing/secrets.md#rotating-a-secret) without interrupting deliveries.
 - [Delivers only to public addresses](../bullet_train/docs/webhooks/outgoing/destination-security.md), which protects your network from server-side request forgery.
@@ -18,10 +19,11 @@ Outgoing webhooks for Rails applications. Your models automatically issue events
 ## Using Outgoing Webhooks without Bullet Train
 The gem also runs in a Rails application that doesn't use the rest of Bullet Train. It brings no Devise, teams, CanCanCan or theme. Its only Bullet Train dependency is `bullet_train-routes`, a small gem that needs nothing but Rails.
 
-For an example, [this pull request adds per-user webhooks to Campfire](https://github.com/andrewculver/once-campfire/pull/1), one of the Rails [Reference Apps](https://rubyonrails.org/docs/reference-apps). Campfire has no teams and runs on SQLite and Resque, so the pull request also shows what had to be adapted for an application that doesn't meet the requirements below.
+For an example, [this pull request adds per-user webhooks to Campfire](https://github.com/andrewculver/once-campfire/pull/1), one of the Rails [Reference Apps](https://rubyonrails.org/docs/reference-apps). Campfire has no teams and runs on SQLite and Resque.
 
 ### Requirements
-- PostgreSQL, Active Job with a job backend such as Solid Queue, and Action Mailer with an `ApplicationMailer`.
+- PostgreSQL, SQLite with JSON functions, or MySQL 8.0.13 or later. Run the install generator against the database adapter your application uses. It picks the JSON column type and index options for that adapter.
+- Active Job with a job backend such as Solid Queue, and Action Mailer with an `ApplicationMailer`.
 - An owner model, such as `User` or `Account`, that endpoints and events belong to. It takes the place of Bullet Train's `Team`. It has to be a top-level Active Record model whose table already exists.
 
 ### Installing
@@ -82,6 +84,9 @@ In an application without Bullet Train, run the install generator again when a n
 bin/rails generate bullet_train:outgoing_webhooks:install
 bin/rails db:migrate
 ```
+
+## Testing the standalone install
+`bin/rails test test/standalone/standalone_test.rb` runs the generated app on PostgreSQL and SQLite. To also run it on a disposable MySQL server, install the optional `mysql` bundle group with `BUNDLE_WITH=mysql bundle install` and set `BUNDLE_WITH=mysql` and `WEBHOOKS_MYSQL_SOCKET` when running the tests. The MySQL test connects as `root` over that socket and recreates the tables in `bullet_train_outgoing_webhooks_standalone_test`.
 
 ## License
 The gem is available as open source under the terms of the [MIT License](https://opensource.org/licenses/MIT).

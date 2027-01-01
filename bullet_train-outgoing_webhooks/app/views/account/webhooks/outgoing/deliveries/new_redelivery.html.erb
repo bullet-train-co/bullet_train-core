@@ -1,0 +1,25 @@
+<%= render 'account/shared/page' do |page| %>
+  <% page.title t('.section', endpoint_name: @endpoint.name) %>
+  <% page.body.render 'account/shared/box', divider: true do |box| %>
+    <% box.title t('.header') %>
+    <% box.description t('.description') %>
+    <% box.body do %>
+      <%= form_with model: @range, scope: '', url: redeliver_range_account_webhooks_outgoing_endpoint_deliveries_path(@endpoint),
+        class: 'form', data: {turbo_confirm: t('.confirm', endpoint_url: @endpoint.url)} do |form| %>
+        <%= render 'account/shared/forms/errors', form: form %>
+        <% with_field_settings form: form do %>
+          <% %i[from to].each do |field| %>
+            <%= render 'shared/fields/date_and_time_field', method: field, options: {required: true},
+              other_options: {default_time_zone: @time_zone, alternative_time_zone: 'UTC'} %>
+          <% end %>
+          <%= render 'shared/fields/checkbox', method: :include_delivered %>
+        <% end %>
+
+        <div class="buttons">
+          <%= form.submit t('.submit'), class: 'button', data: {turbo_submits_with: t('.submitting')} %>
+          <%= link_to t('global.buttons.cancel'), [:account, @endpoint], class: 'button-secondary' %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

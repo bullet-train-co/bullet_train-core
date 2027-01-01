@@ -1,11 +1,17 @@
 <% if delivery.redeliverable? && can?(:update, delivery.endpoint) %>
-  <%# A redelivery goes to the endpoint's current URL and doesn't use up an automatic attempt. The confirmation says so while any remain. %>
+  <% confirmation = if delivery.delivered?
+    "redeliver_success"
+  elsif delivery.still_attempting?
+    "redeliver_pending"
+  else
+    "redeliver"
+  end %>
   <%= button_to t("webhooks/outgoing/deliveries.buttons.redeliver"), [:redeliver, :account, delivery],
     method: :post,
     params: {attempt_count: delivery.attempt_count},
     class: first_button_primary,
     data: {
-      turbo_confirm: t("webhooks/outgoing/deliveries.buttons.confirmations.#{delivery.still_attempting? ? "redeliver_pending" : "redeliver"}", endpoint_url: delivery.endpoint.url),
+      turbo_confirm: t("webhooks/outgoing/deliveries.buttons.confirmations.#{confirmation}", endpoint_url: delivery.endpoint.url),
       turbo_submits_with: t("webhooks/outgoing/deliveries.buttons.redelivering")
     } %>
 <% end %>

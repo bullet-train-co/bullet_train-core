@@ -129,13 +129,22 @@ class Webhooks::Outgoing::DeliveryHistoryRetentionTest < ActiveSupport::TestCase
 
     @config[:delivery_retention_period] = 7.days
     # The failed period must also outlast the retry schedule, so no scheduled retry is deleted.
-    [30, -30.days, 1.day].each do |period|
+    [30, -30.days, 3.days].each do |period|
       @config[:failed_delivery_retention_period] = period
       error = assert_raises(ArgumentError) { prune }
       assert_match "failed_delivery_retention_period", error.message
     end
 
     assert_kept delivered, failed, delivered.event, failed.event
+  end
+
+  test "failed retention must outlast the configured retry schedule" do
+    with_webhooks_config(reattempt_schedule: [10.days, 20.days]) do
+      assert_raises(ArgumentError) { prune }
+    end
+    with_webhooks_config(reattempt_schedule: [30, 1.minute], failed_delivery_retention_period: 91.seconds) do
+      assert_nothing_raised { prune }
+    end
   end
 
   test "a delivery touched recently, for example by a manual redelivery, is kept for another full period" do
@@ -153,11 +162,11 @@ class Webhooks::Outgoing::DeliveryHistoryRetentionTest < ActiveSupport::TestCase
 
   test "app config overrides are read when the cleanup runs" do
     @config[:delivery_retention_period] = 1.day
-    @config[:failed_delivery_retention_period] = 2.days
+    @config[:failed_delivery_retention_period] = 4.days
     delivered_inside = create_delivery(age: 1.day - 1.second, delivered: true)
     delivered_outside = create_delivery(age: 1.day + 1.second, delivered: true)
-    failed_inside = create_delivery(age: 2.days - 1.second, attempts: EXHAUSTED)
-    failed_outside = create_delivery(age: 2.days + 1.second, attempts: EXHAUSTED)
+    failed_inside = create_delivery(age: 4.days - 1.second, attempts: EXHAUSTED)
+    failed_outside = create_delivery(age: 4.days + 1.second, attempts: EXHAUSTED)
 
     Webhooks::Outgoing::DeliveryHistoryCleanupJob.perform_now
 

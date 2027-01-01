@@ -10,12 +10,13 @@ en:
       new: Add New Endpoint
       create: Create Endpoint
       edit: Edit Settings
+      ping: Send Ping
+      pinging: Sending…
       update: Update Endpoint
       destroy: Remove Endpoint
       rotate_secret: Rotate Secret
-      rotate_secret_and_revoke: Rotate Secret and Revoke Old One
       rollback_secret: Restore Previous Secret
-      revoke_previous_secret: Stop Using Previous Secret
+      revoke_previous_secret: Revoke Previous Secret
       upgrade_signature: Upgrade to Current Signature
       shorthand:
         edit: Settings
@@ -27,9 +28,6 @@ en:
         rotate_secret: >
           Are you sure you want to rotate the secret of the endpoint %{endpoint_name}?
           Your webhook event verification system will need to start handling the new secret.
-        rotate_secret_and_revoke: >
-          Are you sure you want to rotate the secret of the endpoint %{endpoint_name} and stop signing with the old one now?
-          Webhooks will fail verification until your receiver uses the new secret. Use this if the old secret leaked.
         rollback_secret: >
           Restore the previous secret of %{endpoint_name}? The newer secret keeps working until the overlap ends.
         revoke_previous_secret: >
@@ -107,9 +105,6 @@ en:
         shown_once: >
           Copy this secret now and store it with your receiver. It won't be shown again; afterwards
           only its last 4 characters are shown.
-        masked: >
-          For security, a secret is shown only once, right after it's created or rotated. If you've
-          lost it, rotate the secret and update your receiver.
 
       webhook_secret_last4:
         _: &webhook_secret_last4 Webhook Secret Ends With
@@ -140,10 +135,8 @@ en:
         label: *signature_version
         heading: *signature_version
         options:
-          current: Current
           legacy: Legacy
         help:
-          current: Webhooks to this endpoint use the current signature.
           legacy: >
             This endpoint was created before the current signature and still uses the legacy signature, so existing
             receivers keep working. Once your receiver verifies the current signature, you can upgrade it. Upgrading
@@ -239,6 +232,8 @@ en:
       description: You can update the settings for %{endpoint_name} below.
       form: *form
     notifications:
+      ping_queued: Ping queued. Reload this page in a moment to see the result in Deliveries.
+      ping_deactivated: Reactivate the endpoint before sending a ping.
       created: Endpoint was successfully created.
       updated: Endpoint was successfully updated.
       destroyed: Endpoint was successfully destroyed.

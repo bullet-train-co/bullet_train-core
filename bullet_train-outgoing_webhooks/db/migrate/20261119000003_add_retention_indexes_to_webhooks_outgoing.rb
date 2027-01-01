@@ -4,7 +4,7 @@
 # - deliveries.duplicate_of_id (partial, only marked duplicates): keep deliveries that duplicates point at.
 # - delivery_attempts.delivery_id: delete a delivery's attempts. Bullet Train apps already have it.
 #
-# Built CONCURRENTLY, so writes aren't blocked. Safe to run again after it stops part-way: an index that is
+# Built CONCURRENTLY on PostgreSQL. Safe to run again after it stops part-way: an index that is
 # already valid is skipped, and one that an interrupted build left invalid is rebuilt.
 class AddRetentionIndexesToWebhooksOutgoing < ActiveRecord::Migration[7.0]
   disable_ddl_transaction!
@@ -20,10 +20,13 @@ class AddRetentionIndexesToWebhooksOutgoing < ActiveRecord::Migration[7.0]
   def up
     INDEXES.each do |table, column, options|
       name = index_name(table, column)
-      next if valid_index?(name)
-
-      remove_index table, name: name, algorithm: :concurrently, if_exists: true
-      add_index table, column, **options, name: name, algorithm: :concurrently
+      if connection.adapter_name == "PostgreSQL"
+        next if valid_index?(name)
+        remove_index table, name: name, algorithm: :concurrently, if_exists: true
+        add_index table, column, **options, name: name, algorithm: :concurrently
+      elsif !connection.index_name_exists?(table, name)
+        add_index table, column, **options, name: name
+      end
     end
   end
 
@@ -31,7 +34,7 @@ class AddRetentionIndexesToWebhooksOutgoing < ActiveRecord::Migration[7.0]
   def down
     INDEXES.each do |table, column, _options|
       next if table == :webhooks_outgoing_delivery_attempts
-      remove_index table, name: index_name(table, column), algorithm: :concurrently, if_exists: true
+      remove_index table, name: index_name(table, column), algorithm: (:concurrently if connection.adapter_name == "PostgreSQL"), if_exists: true
     end
   end
 

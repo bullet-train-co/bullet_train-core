@@ -74,6 +74,17 @@ module Api::V1::Webhooks::Outgoing::Endpoints::ControllerBase
     render :show
   end
 
+  # POST /api/v1/webhooks/outgoing/endpoints/:id/ping
+  def ping
+    @endpoint = Webhooks::Outgoing::Endpoint.find(params[:id])
+    authorize! :update, @endpoint
+    if (event = @endpoint.ping)
+      render json: {event_id: event.uuid}, status: :accepted
+    else
+      render json: {error: "endpoint_deactivated"}, status: :conflict
+    end
+  end
+
   # POST /api/v1/webhooks/outgoing/endpoints/:id/rotate_secret
   # Returns the endpoint with its new secret, once.
   def rotate_secret

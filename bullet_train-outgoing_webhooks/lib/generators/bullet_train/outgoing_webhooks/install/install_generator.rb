@@ -22,7 +22,7 @@ module BulletTrain
 
       # The starter kit's migrations that build the webhook tables, in its order and with its names, where the owner
       # is the team. In an app owned by another model, %{owner} is that model, as in add_user_to_webhooks_outgoing_events.
-      # templates/migrations has a copy of each, unchanged apart from the owner and the class name.
+      # templates/migrations adapts each one to the owner and the app's database.
       STARTER_MIGRATIONS = %w[
         create_webhooks_outgoing_endpoints
         create_webhooks_outgoing_events
@@ -202,6 +202,18 @@ module BulletTrain
       # The starter kit's `t.integer :subject_id`, or the owner's key type when that isn't a number, such as `uuid`.
       def subject_key_type
         (parent_key_type == :bigint) ? :integer : parent_key_type
+      end
+
+      def adapter_name
+        parent_model.connection_pool.with_connection(&:adapter_name)
+      end
+
+      def json_type
+        (adapter_name == "PostgreSQL") ? :jsonb : :json
+      end
+
+      def concurrent_index_option
+        ", algorithm: :concurrently" if adapter_name == "PostgreSQL"
       end
 
       # The starter kit migration's version, or the app's Rails version if that's older, so older Rails can run it.

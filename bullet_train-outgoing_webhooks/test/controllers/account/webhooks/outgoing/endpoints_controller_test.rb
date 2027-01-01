@@ -25,6 +25,23 @@ class Account::Webhooks::Outgoing::EndpointsControllerTest < ActionDispatch::Int
     sign_in @user
   end
 
+  test "ping queues a test event for an active endpoint that the user can update" do
+    post ping_account_webhooks_outgoing_endpoint_path(@endpoint)
+    assert_redirected_to account_webhooks_outgoing_endpoint_path(@endpoint)
+    assert_match "Ping queued", flash[:notice]
+    assert_equal "ping", @endpoint.events.sole.event_type_id
+
+    @endpoint.deactivate!
+    assert_no_difference -> { Webhooks::Outgoing::Event.count } do
+      post ping_account_webhooks_outgoing_endpoint_path(@endpoint)
+      assert_match "Reactivate", flash[:alert]
+
+      other = Team.create!(name: "Other").webhooks_outgoing_endpoints.create!(name: "Private", url: "https://example.com/private")
+      post ping_account_webhooks_outgoing_endpoint_path(other)
+      assert_redirected_to account_teams_url
+    end
+  end
+
   test "activate action with POST request" do
     @endpoint.update(deactivated_at: Time.current, deactivation_limit_reached_at: Time.current, consecutive_failed_deliveries: 5)
     assert_not @endpoint.active?

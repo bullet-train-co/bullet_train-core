@@ -14,6 +14,7 @@ en:
       destroy: Remove Delivery
       redeliver: Redeliver
       redelivering: Redelivering…
+      redeliver_range: Redeliver by Time Range
       shorthand:
         show: Details
         edit: Edit
@@ -22,6 +23,7 @@ en:
         # TODO customize for your use-case.
         destroy: Are you sure you want to remove %{delivery_name}? This will also remove it's associated data. This can't be undone.
         redeliver: "Send this event to %{endpoint_url} now? If the receiver already processed it, it may process it twice."
+        redeliver_success: "This event was already delivered. Send it to %{endpoint_url} again? The receiver may process it twice."
         redeliver_pending: "Send this event to %{endpoint_url} now? If it fails, the automatic attempts that remain still run as scheduled. If the receiver already processed it, it may process it twice."
     fields: &fields
       id:
@@ -91,6 +93,13 @@ en:
           description_empty: No Deliveries have been added for %{endpoint_name}.
       fields: *fields
       buttons: *buttons
+    new_redelivery:
+      section: "Redeliver Events to %{endpoint_name}"
+      header: Event Time Range
+      description: Select events created at or after the start time and before the end time. Click a time zone to change it.
+      submit: Queue Redelivery
+      submitting: Queuing…
+      confirm: "Send all matching events to %{endpoint_url} again? The receiver may process them twice."
     show:
       # `_html` makes Rails escape the interpolated names. The endpoint name is user input.
       section_html: "Delivery of Event <code>%{delivery_name}</code> to %{endpoint_name}"
@@ -119,15 +128,25 @@ en:
       destroyed: Delivery was successfully destroyed.
       redelivery:
         queued: A new delivery attempt was queued. Reload this page in a moment to see its result.
+        range_queued: Redelivery queued. We'll find matching events in the background and skip any with an attempt in progress.
         in_progress: A delivery attempt is already in progress. Reload this page in a moment to see its result.
         changed: This delivery has had another attempt since this page loaded, so it wasn't sent again. Check the latest attempt below before you redeliver it.
-        delivered: This delivery has already been delivered, so it wasn't sent again.
         duplicate: This delivery is marked as a duplicate of another delivery, so it can't be redelivered.
         endpoint_deactivated: This endpoint is deactivated, so the delivery wasn't redelivered. Reactivate the endpoint first if it's ready to receive webhooks again.
   account:
     webhooks:
       outgoing:
         deliveries: *deliveries
+  activemodel:
+    attributes:
+      webhooks/outgoing/redelivery_range:
+        from: Start time
+        to: End time
+        include_delivered: Include events already delivered successfully
+    errors:
+      models:
+        webhooks/outgoing/redelivery_range:
+          after_start: must be after the start time
   activerecord:
     attributes:
       webhooks/outgoing/delivery:

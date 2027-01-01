@@ -11,7 +11,7 @@ require "action_mailer/railtie"
 require "bullet_train/outgoing_webhooks"
 require "json"
 
-STEP, ROOT = ARGV
+STEP, ROOT, ADAPTER = ARGV
 app_files = {
   "app/models/application_record.rb" => "class ApplicationRecord < ActiveRecord::Base\n  primary_abstract_class\nend\n",
   "app/models/user.rb" => "class User < ApplicationRecord\n  include Webhooks::Outgoing::OwnerSupport\n  has_many :projects, dependent: :destroy\nend\n",
@@ -84,7 +84,15 @@ if STEP == "install"
   end
 end
 
-ENV["DATABASE_URL"] = "postgresql:///bullet_train-outgoing_webhooks_standalone_test"
+ENV["DATABASE_URL"] = case ADAPTER
+when "sqlite3"
+  "sqlite3:#{ROOT}/standalone.sqlite3"
+when "mysql2"
+  socket = URI.encode_www_form_component(ENV.fetch("WEBHOOKS_MYSQL_SOCKET"))
+  "mysql2://root@localhost/bullet_train_outgoing_webhooks_standalone_test?socket=#{socket}"
+else
+  "postgresql:///bullet_train-outgoing_webhooks_standalone_test"
+end
 
 class StandaloneApp < Rails::Application
   config.root = ROOT
@@ -106,7 +114,11 @@ if STEP == "install"
   ActiveRecord::Tasks::DatabaseTasks.create(ActiveRecord::Base.configurations.configs_for(env_name: Rails.env).first)
   Rails.application.initialize!
   connection = ActiveRecord::Base.connection
-  connection.tables.each { |table| connection.drop_table(table, force: :cascade) }
+  # Drop the referencing tables before their owner. MySQL doesn't cascade a DROP TABLE to foreign keys.
+  %w[webhooks_outgoing_delivery_attempts webhooks_outgoing_deliveries webhooks_outgoing_events webhooks_outgoing_endpoints
+    projects users schema_migrations ar_internal_metadata].each do |table|
+    connection.drop_table(table, if_exists: true)
+  end
   connection.create_table(:users) { |t| t.string :email_address }
   connection.create_table(:projects) do |t|
     t.references :user
@@ -164,7 +176,7 @@ as_carol = {"X-User-Id" => carol.id.to_s}
 app.post "/endpoints", params: {name: "Carol", url: "https://hooks.example.com/carol", event_type_ids: ["project.created"]}, headers: as_carol
 created = JSON.parse(app.response.body)
 carol_secret = created["webhook_secret"]
-carol.projects.create!(name: "Carol's first")
+carol.projects.create!(name: "Carol's first").update!(name: "Not subscribed to updates")
 # The install's webhook_secret_last4 migration lets endpoints store the last 4 characters on create and on rotation.
 custom_ui = {created_status: app.response.status, last4_on_create: Webhooks::Outgoing::Endpoint.find(created["id"])[:webhook_secret_last4] == carol_secret.last(4)}
 app.get "/endpoints", headers: {"X-User-Id" => bob.id.to_s}
@@ -194,6 +206,25 @@ dave.projects.create!(name: "Dave's first delivery")
 
 alice.reload.destroy!
 
+# The database must allow marked duplicates but refuse a second live delivery of the same event.
+delivery = bob_endpoint.deliveries.first
+delivery.event.deliver
+bob_endpoint.deliveries.create!(event: delivery.event, duplicate_of: delivery)
+duplicate_refused = begin
+  bob_endpoint.deliveries.create!(event: delivery.event)
+  false
+rescue ActiveRecord::RecordNotUnique
+  true
+end
+# The cleanup task can rebuild the same index after a legacy installation marks its duplicates.
+dedup = BulletTrain::OutgoingWebhooks::DeliveryDeduplication
+ActiveRecord::Base.connection.remove_index dedup::TABLE, name: dedup::UNIQUE_INDEX_NAME
+dedup.enforce_unique_index(io: StringIO.new)
+retention = BulletTrain::OutgoingWebhooks::DeliveryHistoryRetention
+cleanup_at = 31.days.from_now
+preview = retention.preview(now: cleanup_at)
+pruned = retention.prune(now: cleanup_at)
+
 # Verifies a delivery the way a receiving Rails app would: Signature.verify_request on the request it got, which
 # handles whichever signature method the endpoint uses.
 signature_valid = ->(request, secret) do
@@ -213,9 +244,15 @@ report = {
   deactivation_emails: ActionMailer::Base.deliveries.map { |mail| {to: mail.to, subject: mail.subject, has_link: mail.body.encoded.include?("/account/")} },
   custom_ui: custom_ui,
   delivery_owners: delivery_owners,
+  unique_index: dedup.unique_index_exists?,
+  duplicate_refused: duplicate_refused,
+  preview: preview,
+  pruned: pruned,
+  remaining: [Webhooks::Outgoing::DeliveryAttempt.count, Webhooks::Outgoing::Delivery.count, Webhooks::Outgoing::Event.count],
   deliveries: received.map do |request|
     payload = JSON.parse(request.body)
-    secret = {"/alice" => alice_endpoint.webhook_secret, "/bob" => bob_endpoint.webhook_secret, "/carol" => carol_secret, "/dave" => dave_endpoint.webhook_secret}.fetch(request.uri.path)
+    secret = {"/alice" => alice_endpoint.webhook_secret, "/bob" => bob_endpoint.webhook_secret, "/carol" => carol_secret,
+              "/dave" => dave_endpoint.webhook_secret, "/nobody" => nobody_endpoint.webhook_secret}.fetch(request.uri.path)
     {
       path: request.uri.path,
       event_type: payload["event_type"],

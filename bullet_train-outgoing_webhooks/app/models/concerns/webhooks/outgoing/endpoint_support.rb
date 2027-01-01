@@ -19,7 +19,16 @@ module Webhooks::Outgoing::EndpointSupport
     before_destroy :delete_delivery_attempts, prepend: true
     has_many :events, -> { distinct }, through: :deliveries
 
-    scope :listening_for_event_type_id, ->(event_type_id) { where("event_type_ids @> ? OR event_type_ids = '[]'::jsonb", "\"#{event_type_id}\"") }
+    scope :listening_for_event_type_id, ->(event_type_id) {
+      case connection.adapter_name
+      when "SQLite"
+        where("json_array_length(event_type_ids) = 0 OR EXISTS (SELECT 1 FROM json_each(event_type_ids) WHERE value = ?)", event_type_id.to_s)
+      when "Mysql2", "Trilogy"
+        where("JSON_LENGTH(event_type_ids) = 0 OR JSON_CONTAINS(event_type_ids, ?)", event_type_id.to_s.to_json)
+      else
+        where("event_type_ids @> ? OR event_type_ids = '[]'::jsonb", event_type_id.to_s.to_json)
+      end
+    }
 
     validates :name, presence: true
 
@@ -60,10 +69,30 @@ module Webhooks::Outgoing::EndpointSupport
     after_save :touch_parent
     # The parent caches which API versions have listening endpoints under its cache key.
     after_destroy :touch_parent, unless: :destroyed_by_association
+
+    # Ping only after registration, changes to the endpoint settings or reactivation. Recording a failure,
+    # for example, must never trigger another delivery.
+    after_commit on: %i[create update] do
+      settings = %w[name url api_version event_type_ids scaffolding_absolutely_abstract_creative_concept_id deactivated_at]
+      if Rails.configuration.outgoing_webhooks.fetch(:automatic_pings_enabled, true) && saved_changes.keys.intersect?(settings)
+        ping
+      end
+    end
   end
 
   def valid_event_types
-    Webhooks::Outgoing::EventType.all
+    Webhooks::Outgoing::EventType.where.not(id: Webhooks::Outgoing::EventType::PING)
+  end
+
+  # Pings use the normal delivery history, signature and retries. Never serialize the endpoint's settings or secrets.
+  def ping
+    return unless persisted? && active?
+
+    owner = send(BulletTrain::OutgoingWebhooks.parent_association)
+    event = owner.webhooks_outgoing_events.create!(event_type_id: Webhooks::Outgoing::EventType::PING,
+      subject: self, data: {}, api_version: api_version)
+    event.deliver
+    event
   end
 
   # The versions the endpoint form offers, or version 1 when the current locale doesn't list them.
@@ -87,6 +116,19 @@ module Webhooks::Outgoing::EndpointSupport
 
   def event_types
     Webhooks::Outgoing::EventType.where(id: event_type_ids)
+  end
+
+  # Two primary key lookups bound the snapshot. Leave the range scan and the individual jobs to the worker,
+  # even when this endpoint has years of history.
+  def redeliver_events(from:, to:, include_delivered: false, requested_by: nil)
+    raise ArgumentError, "The start must precede the end" unless from && to && from < to
+    return unless active?
+
+    Webhooks::Outgoing::BulkRedeliveryJob.perform_later(self, from: from, to: to,
+      include_delivered: include_delivered, requested_by: requested_by,
+      last_delivery_id: Webhooks::Outgoing::Delivery.maximum(:id).to_i,
+      last_attempt_id: Webhooks::Outgoing::DeliveryAttempt.maximum(:id).to_i) ||
+      raise(ActiveJob::EnqueueError, "Redelivery for endpoint #{id} wasn't enqueued")
   end
 
   def delete_delivery_attempts

@@ -31,6 +31,19 @@ class Api::V1::Webhooks::Outgoing::EndpointsControllerTest < ActionDispatch::Int
     assert_equal "Generic name 0", response.parsed_body["name"]
   end
 
+  test "ping returns the queued event ID and refuses deactivated endpoints" do
+    post ping_api_v1_webhooks_outgoing_endpoint_path(@endpoint), as: :json
+    assert_response :accepted
+    assert_equal({"event_id" => @endpoint.events.sole.uuid}, response.parsed_body)
+    assert_equal [@endpoint.id], Webhooks::Outgoing::Delivery.pluck(:endpoint_id)
+
+    @endpoint.deactivate!
+    assert_no_difference -> { Webhooks::Outgoing::Event.count } do
+      post ping_api_v1_webhooks_outgoing_endpoint_path(@endpoint), as: :json
+      assert_response :conflict
+    end
+  end
+
   test "creates endpoints" do
     assert_difference -> { Webhooks::Outgoing::Endpoint.count } do
       post api_v1_team_webhooks_outgoing_endpoints_path(team_id: 1), params: {webhooks_outgoing_endpoint: {name: "Ahoy!", url: "http://example.com/webhook"}}, as: :json
