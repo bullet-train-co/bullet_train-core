@@ -1,5 +1,5 @@
 # frozen_string_literal: true
 
 module Roles
-  VERSION = "1.46.0"
+  VERSION = "1.47.0"
 end
