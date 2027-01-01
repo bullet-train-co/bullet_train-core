@@ -2,7 +2,7 @@
 
 Changes to `bullet_train-outgoing_webhooks`. Earlier releases are in the [GitHub releases](https://github.com/bullet-train-co/bullet_train-core/releases) of bullet_train-core.
 
-## Unreleased
+## 1.47.0
 
 Upgrading an existing application takes several steps. Follow the [Upgrade Guide](../bullet_train/docs/webhooks/outgoing/upgrading.md).
 
