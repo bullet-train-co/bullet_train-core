@@ -14,7 +14,7 @@ The `core` repo contains two different workflows for GitHub Actions that handle 
 
 * Wait for tests to run and review the PR to make sure that it looks correct. At the time of this writing a version bump PR typically touches **136 lines in 38 files**.
 
-* Merge the PR, which will trigger the [🚅 ~ Tag, Relase & Push](https://github.com/bullet-train-co/bullet_train-core/actions/workflows/tag-release.yml) workflow.
+* Merge the PR, which will trigger the [🚅 ~ Tag, Release & Push](https://github.com/bullet-train-co/bullet_train-core/actions/workflows/tag-release.yml) workflow.
 
     * This workflow will do the following:
         * [Tag](https://github.com/bullet-train-co/bullet_train-core/tags) the `main` branch with the corresponding verison tag. `v1.45.0` for instance.
