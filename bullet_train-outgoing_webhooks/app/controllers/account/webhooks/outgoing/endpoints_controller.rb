@@ -74,6 +74,17 @@ class Account::Webhooks::Outgoing::EndpointsController < Account::ApplicationCon
     end
   end
 
+  # POST /account/webhooks/outgoing/endpoints/:id/ping
+  def ping
+    @endpoint = Webhooks::Outgoing::Endpoint.find(params[:id])
+    authorize! :update, @endpoint
+    if @endpoint.ping
+      redirect_to [:account, @endpoint], notice: I18n.t("webhooks/outgoing/endpoints.notifications.ping_queued")
+    else
+      redirect_to [:account, @endpoint], alert: I18n.t("webhooks/outgoing/endpoints.notifications.ping_deactivated")
+    end
+  end
+
   # POST /account/webhooks/outgoing/endpoints/:id/rotate_secret
   # `account_load_and_authorize_resource` loads the endpoint and authorizes `:rotate_secret`, which `manage` includes.
   # Pass `revoke_previous=1` to stop signing with the old secret immediately (e.g. after a leak).

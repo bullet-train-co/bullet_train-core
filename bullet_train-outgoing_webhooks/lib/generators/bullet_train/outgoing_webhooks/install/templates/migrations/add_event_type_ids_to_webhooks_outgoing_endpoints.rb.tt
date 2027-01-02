@@ -1,5 +1,5 @@
 class <%= migration_class_name %> < ActiveRecord::Migration[<%= migration_version_for 6.1 %>]
   def change
-    add_column :webhooks_outgoing_endpoints, :event_type_ids, :jsonb, default: []
+    add_column :webhooks_outgoing_endpoints, :event_type_ids, :<%= json_type %>, default: <%= %w[Mysql2 Trilogy].include?(adapter_name) ? '-> { "(JSON_ARRAY())" }' : "[]" %>
   end
 end

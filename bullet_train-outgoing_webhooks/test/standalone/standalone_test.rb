@@ -4,10 +4,19 @@ require "open3"
 # Proves the gem works in a Rails app without the other Bullet Train gems. The app runs in a separate process
 # because this suite's dummy app loads all of them.
 class StandaloneTest < ActiveSupport::TestCase
-  test "a standalone app without the bundled UI installs, eager loads, manages endpoints in its own controller, and delivers signed lifecycle webhooks to the owner's endpoints" do
+  adapters = %w[postgresql sqlite3]
+  adapters << "mysql2" if ENV["WEBHOOKS_MYSQL_SOCKET"].present?
+
+  adapters.each do |adapter|
+    test "a standalone #{adapter} app installs, manages endpoints, delivers signed lifecycle webhooks and prunes history" do
+      assert_standalone_app(adapter)
+    end
+  end
+
+  def assert_standalone_app(adapter)
     root = Dir.mktmpdir("standalone-outgoing-webhooks")
     output = %w[install run].map do |step|
-      output, status = Open3.capture2e({"RAILS_ENV" => "test"}, RbConfig.ruby, File.expand_path("standalone_app.rb", __dir__), step, root)
+      output, status = Open3.capture2e({"RAILS_ENV" => "test"}, RbConfig.ruby, File.expand_path("standalone_app.rb", __dir__), step, root, adapter)
       assert status.success?, output
       output
     end.last
@@ -20,6 +29,9 @@ class StandaloneTest < ActiveSupport::TestCase
     assert_equal %w[deliveries events user], report["endpoint_associations"]
     assert_equal false, report["endpoint_creative_concepts"]
 
+    pings, project_events = report["deliveries"].partition { |delivery| delivery["event_type"] == "ping" }
+    assert_equal %w[/alice /bob /nobody /carol /dave], pings.map { |ping| ping["path"] }
+    assert pings.all? { |ping| ping["data_keys"].empty? }
     assert_equal [
       ["/alice", "project.created", "Apollo"],
       ["/alice", "project.updated", "Artemis"],
@@ -28,9 +40,9 @@ class StandaloneTest < ActiveSupport::TestCase
       ["/bob", "project.created", "Bob's project"],
       ["/carol", "project.created", "Carol's first"],
       ["/dave", "project.created", "Dave's first delivery"]
-    ], report["deliveries"].map { |delivery| delivery.values_at("path", "event_type", "name") }
+    ], project_events.map { |delivery| delivery.values_at("path", "event_type", "name") }
     # Each payload carries only what the model's `outgoing_webhook_data` chose, not every column.
-    assert_equal [%w[id name]], report["deliveries"].map { |delivery| delivery["data_keys"] }.uniq
+    assert_equal [%w[id name]], project_events.map { |delivery| delivery["data_keys"] }.uniq
     assert report["deliveries"].all? { |delivery| delivery["signature_valid"] }
     assert report["deliveries"].none? { |delivery| delivery["signature_valid_with_other_secret"] }
 
@@ -40,6 +52,11 @@ class StandaloneTest < ActiveSupport::TestCase
     assert_equal ["alice@example.com", "alice@example.com"], report["delivery_owners"], "a delivery and its attempt belong to the endpoint's owner"
 
     assert_equal [{"to" => ["alice@example.com"], "subject" => "Webhook Endpoint Deactivated - Alice", "has_link" => false}], report["deactivation_emails"]
+    assert report["unique_index"]
+    assert report["duplicate_refused"]
+    assert_equal report["preview"], report["pruned"]
+    assert_operator report["pruned"]["delivery_attempts"], :>, 0
+    assert_equal [0, 0, 0], report["remaining"]
   ensure
     FileUtils.remove_entry(root) if root
   end

@@ -109,7 +109,38 @@ class Webhooks::Outgoing::DeliveryAttemptTest < ActiveSupport::TestCase
     assert_not Signature.verify(request.body, header(request, "Signature"), header(request, "Timestamp"), old_secret)
   end
 
-  test "a new endpoint signs with the current method only, over the exact body it sends" do
+  test "Standard Webhooks signs the exact request with both active keys, including a prefixed Base64 key" do
+    old_secret = @endpoint.webhook_secret
+    key = SecureRandom.random_bytes(32)
+    @endpoint.rotate_webhook_secret!(overlap: 1.hour)
+    @endpoint.update!(webhook_secret: "whsec_#{Base64.strict_encode64(key)}")
+
+    request = captured_request
+    assert_equal @event.uuid, request.headers["Webhook-Id"]
+    assert_equal header(request, "Timestamp"), request.headers["Webhook-Timestamp"]
+    message = "#{@event.uuid}.#{header(request, "Timestamp")}.#{request.body}"
+    signatures = [key, Base64.strict_decode64(old_secret)].map do |bytes|
+      "v1,#{OpenSSL::HMAC.base64digest("SHA256", bytes, message)}"
+    end
+    assert_equal signatures.join(" "), request.headers["Webhook-Signature"]
+
+    travel 1.hour + 1.second do
+      retry_request = captured_request
+      assert_equal @event.uuid, retry_request.headers["Webhook-Id"]
+      assert_not_equal request.headers["Webhook-Timestamp"], retry_request.headers["Webhook-Timestamp"]
+      assert_match(/\Av1,\S+\z/, retry_request.headers["Webhook-Signature"])
+    end
+  end
+
+  test "an app already using the Webhook namespace keeps its original headers without duplicates" do
+    with_webhooks_config(webhook_headers_namespace: "webHOOK") do
+      request = captured_request
+      assert_equal @event.uuid, request.headers["Webhook-Id"]
+      assert_match(/\Av2=\h{64}\z/, request.headers["Webhook-Signature"])
+    end
+  end
+
+  test "a new endpoint signs with the current method over the exact body it sends" do
     assert_equal "v2", @endpoint.signature_version
     request = captured_request
     signature = header(request, "Signature")

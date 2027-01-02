@@ -89,10 +89,9 @@ export default class extends Controller {
 
     this.timeZoneButtonsTarget.classList.toggle('hidden')
     if (this.hasTimeZoneSelectWrapperTarget) {
+      // Opening Other should reflect the current shortcut without changing the submitted time.
+      jQuery(this.timeZoneSelectTarget).val(this.currentTimeZone()).trigger('change.select2')
       this.timeZoneSelectWrapperTarget.classList.toggle('hidden')
-    }
-    if(!["", null].includes(this.fieldTarget.value)){
-      jQuery(this.displayFieldTarget).trigger("apply.daterangepicker");
     }
   }
 
@@ -122,25 +121,14 @@ export default class extends Controller {
     });
     event.target.classList.remove('button-alternative')
     event.target.classList.add('button')
-    this.resetTimeZoneUI()
-    if(!["", null].includes(this.fieldTarget.value)){
-      jQuery(this.displayFieldTarget).trigger("apply.daterangepicker");
-    }
+    this.selectTimeZoneChange()
   }
 
-  // triggered on selecting a new timezone from the timezone picker
-  selectTimeZoneChange(event) {
-    if(!["", null].includes(this.fieldTarget.value)){
-      jQuery(this.displayFieldTarget).trigger("apply.daterangepicker");
-    }
-  }
-
-  // triggered on cancel click from the timezone picker
-  cancelSelect(event) {
-    event.preventDefault()
+  // Both the shortcuts and Select2 must update the offset of an already entered time.
+  selectTimeZoneChange() {
     this.resetTimeZoneUI()
-    if(!["", null].includes(this.fieldTarget.value)){
-      jQuery(this.displayFieldTarget).trigger("apply.daterangepicker")
+    if (this.fieldTarget.value) {
+      jQuery(this.displayFieldTarget).trigger("apply.daterangepicker");
     }
   }
 
@@ -189,7 +177,7 @@ export default class extends Controller {
 
       const self = this
 
-      jQuery(this.timeZoneSelect).on('change.select2', function(event) {
+      jQuery(this.timeZoneSelect).on('change.fieldsDate', function(event) {
         const currentTimeZoneEl = self.currentTimeZoneWrapperTarget.querySelector('a')
         const {value} = event.target
 
@@ -209,7 +197,7 @@ export default class extends Controller {
           })
           selectedOptionTimeZoneButton.classList.add('hidden')
           selectedOptionTimeZoneButton.hidden = true
-          self.element.querySelectorAll(`a[data-value="${value}"`).forEach(el => {
+          self.element.querySelectorAll(`a[data-value="${value}"]`).forEach(el => {
             el.classList.remove('button-alternative')
             el.classList.add('button')
           })
@@ -221,13 +209,14 @@ export default class extends Controller {
           })
           selectedOptionTimeZoneButton.textContent = selectedTimeZoneOption.textContent
           selectedOptionTimeZoneButton.setAttribute('data-value', value)
+          selectedOptionTimeZoneButton.dataset.label = selectedTimeZoneOption.textContent
           selectedOptionTimeZoneButton.hidden = false
           selectedOptionTimeZoneButton.classList.remove('hidden')
           selectedOptionTimeZoneButton.classList.remove('button-alternative')
           selectedOptionTimeZoneButton.classList.add('button')
         }
 
-        self.resetTimeZoneUI()
+        self.selectTimeZoneChange()
       })
     }
   }
@@ -240,7 +229,7 @@ export default class extends Controller {
     this.plugin.remove()
 
     if (this.includeTimeValue && this.hasTimeZoneSelectWrapperTarget) {
-      jQuery(this.timeZoneSelectTarget).select2('destroy');
+      jQuery(this.timeZoneSelectTarget).off('change.fieldsDate').select2('destroy');
     }
   }
 }

@@ -14,7 +14,7 @@ class Webhooks::Outgoing::DeliveryBeforeMigrationsTest < ActiveSupport::TestCase
       webhook_secret_last4 previous_webhook_secret previous_webhook_secret_expires_at webhook_secret_rotated_at
       webhook_secret_rotated_by_id signature_version signature_upgraded_at signature_upgraded_by_id
     ],
-    Webhooks::Outgoing::Delivery => %i[duplicate_of_id],
+    Webhooks::Outgoing::Delivery => %i[duplicate_of_id retry_schedule_ends_at],
     Webhooks::Outgoing::DeliveryAttempt => %i[manual]
   }
 
@@ -43,7 +43,7 @@ class Webhooks::Outgoing::DeliveryBeforeMigrationsTest < ActiveSupport::TestCase
   end
 
   test "an event is delivered to an existing endpoint, retries included, with the signature it always had" do
-    stub_request(:post, URL).to_return({status: 500}, {status: 200})
+    stub_request(:post, URL).to_return({status: 500, headers: {"Retry-After" => "120"}}, {status: 200})
 
     assert_enqueued_jobs 1, only: Webhooks::Outgoing::DeliveryJob do
       Webhooks::Outgoing::Event.find(@event.id).deliver

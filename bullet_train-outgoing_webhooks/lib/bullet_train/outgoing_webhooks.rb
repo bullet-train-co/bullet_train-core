@@ -53,6 +53,14 @@ module BulletTrain
         raise ArgumentError, "config.outgoing_webhooks[:dns_timeout] must be a positive number of seconds, not #{timeout.inspect}"
       end
 
+      schedule = config[:reattempt_schedule]
+      valid_delays = schedule.is_a?(Array) && schedule.all? do |delay|
+        delay.is_a?(Numeric) && delay.real? && delay.to_f.finite? && delay.positive?
+      end
+      unless schedule.nil? || valid_delays
+        raise ArgumentError, "config.outgoing_webhooks[:reattempt_schedule] must be an array of positive delays, such as [30.seconds, 5.minutes]"
+      end
+
       if config[:proxy].present?
         proxy = begin
           URI.parse(config[:proxy].to_s)

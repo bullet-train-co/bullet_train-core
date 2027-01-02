@@ -156,6 +156,25 @@ class BulletTrain::OutgoingWebhooks::SignatureMethodsTest < ActiveSupport::TestC
     ActionDispatch::Request.new(Rack::MockRequest.env_for("/", method: "POST", input: body).merge(headers.transform_keys { "HTTP_#{it.upcase.tr("-", "_")}" }))
   end
 
+  test "standard verification checks only the standard headers and rejects stale, altered or replayed messages" do
+    timestamp = Time.now.to_i.to_s
+    digest = OpenSSL::HMAC.base64digest("SHA256", Base64.strict_decode64(@new), "#{@id}.#{timestamp}.#{@body}")
+    signed = {timestamp: timestamp, signature: "v1,other v1,#{digest}"}
+    request = request_for(signed, namespace: "Webhook")
+    store = ActiveSupport::Cache::MemoryStore.new
+
+    assert_not Signature.verify_request(request, @new)
+    assert_not Signature.verify_request(request, @old, standard: true)
+    assert_not Signature.verify_request(request_for(signed, namespace: "Webhook", body: @body + " "), @new, standard: true)
+    assert Signature.verify_request(request, @new, standard: true, replay_store: store)
+    assert_not Signature.verify_request(request, @new, standard: true, replay_store: store)
+    travel 11.minutes do
+      assert_not Signature.verify_request(request, @new, standard: true)
+    end
+    request.headers["Webhook-Id"] = "another-event"
+    assert_not Signature.verify_request(request, @new, standard: true)
+  end
+
   test "verify_request verifies both methods, and require_current_signature refuses legacy" do
     now_signed = ->(signed) { signed.merge(timestamp: Time.now.to_i.to_s) }
     current_signed = Signature.sign_request(@body, [@new, @old], id: @id, version: Signature::CURRENT)

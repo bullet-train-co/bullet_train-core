@@ -8,7 +8,7 @@ class AddWebhookSecretLast4ToWebhooksOutgoingEndpoints < ActiveRecord::Migration
     # the decrypted secret for those, and `bullet_train:outgoing_webhooks:encrypt_webhook_secrets` fills them in.
     execute <<~SQL
       UPDATE webhooks_outgoing_endpoints
-      SET webhook_secret_last4 = RIGHT(webhook_secret, 4)
+      SET webhook_secret_last4 = #{(connection.adapter_name == "SQLite") ? "substr(webhook_secret, -4)" : "RIGHT(webhook_secret, 4)"}
       WHERE webhook_secret_last4 IS NULL AND webhook_secret IS NOT NULL AND webhook_secret NOT LIKE '{%'
     SQL
   end

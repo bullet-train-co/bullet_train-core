@@ -11,9 +11,14 @@ Rails.application.routes.draw do
           member do
             post :activate
             delete :deactivate
+            post :ping
           end
 
           model "Webhooks::Outgoing::Delivery", only: %i[index show] do
+            collection do
+              get :redeliver_range, action: :new_redelivery
+              post :redeliver_range
+            end
             member do
               post :redeliver
             end
@@ -39,6 +44,7 @@ Rails.application.routes.draw do
             member do
               post :activate
               post :deactivate
+              post :ping
               post :rotate_secret
               post :upgrade_signature
             end

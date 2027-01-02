@@ -62,7 +62,7 @@ module BulletTrain
           raise ArgumentError, "config.outgoing_webhooks[:retention_batch_size] must be positive" unless batch_size.positive?
 
           failed = period(config, :failed_delivery_retention_period)
-          retry_schedule = Webhooks::Outgoing::Delivery::ATTEMPT_SCHEDULE.values.sum
+          retry_schedule = Webhooks::Outgoing::Delivery.reattempt_schedule.sum(&:to_f).seconds
           if failed && failed <= retry_schedule
             raise ArgumentError, "config.outgoing_webhooks[:failed_delivery_retention_period] must be longer than the retry " \
               "schedule (#{retry_schedule.inspect}), so no scheduled retry is deleted (got #{failed.inspect})"
@@ -92,9 +92,14 @@ module BulletTrain
           scopes << aged(deliveries.where.not(duplicate_of_id: nil), failed_cutoff) if failed_cutoff
           scopes << aged(targets.where.not(delivered_at: nil), delivered_cutoff) if delivered_cutoff
           # Out of attempts, never attempted (for example to a deactivated endpoint), or a retry chain that was lost.
-          # No scheduled retry can still be pending, because the period outlasts the retry schedule, and a manual
-          # redelivery touches the row.
-          scopes << aged(targets.where(delivered_at: nil), failed_cutoff) if failed_cutoff
+          # Retry-After can extend the schedule beyond the configured retention period.
+          if failed_cutoff
+            failed = aged(targets.where(delivered_at: nil), failed_cutoff)
+            if deliveries.column_names.include?("retry_schedule_ends_at")
+              failed = failed.where("retry_schedule_ends_at IS NULL OR retry_schedule_ends_at < ?", failed_cutoff)
+            end
+            scopes << failed
+          end
           scopes
         end
 

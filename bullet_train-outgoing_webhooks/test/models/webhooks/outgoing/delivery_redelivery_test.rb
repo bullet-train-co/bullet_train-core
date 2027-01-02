@@ -117,7 +117,8 @@ class Webhooks::Outgoing::DeliveryRedeliveryTest < ActiveSupport::TestCase
   end
 
   test "failed redeliveries don't use up automatic attempts, and the schedule ends after the last automatic one" do
-    scheduled = fail_attempts(AUTOMATIC_ATTEMPTS - 1)
+    automatic = AUTOMATIC_ATTEMPTS - 1
+    scheduled = fail_attempts(automatic)
     stub_request(:post, URL).to_return(status: 500)
 
     with_automatic_deactivation do
@@ -127,7 +128,7 @@ class Webhooks::Outgoing::DeliveryRedeliveryTest < ActiveSupport::TestCase
       end
       @delivery.reload
       assert @delivery.still_attempting?
-      assert_equal [8, 6], [@delivery.attempt_count, @delivery.automatic_attempt_count]
+      assert_equal [automatic + 2, automatic], [@delivery.attempt_count, @delivery.automatic_attempt_count]
       assert_equal 0, @endpoint.reload.consecutive_failed_deliveries, "a failed redelivery doesn't count toward deactivation"
 
       # The last automatic attempt, scheduled before the redeliveries.
@@ -136,7 +137,7 @@ class Webhooks::Outgoing::DeliveryRedeliveryTest < ActiveSupport::TestCase
 
     @delivery.reload
     assert @delivery.failed?
-    assert_equal [9, 7], [@delivery.attempt_count, @delivery.automatic_attempt_count]
+    assert_equal [AUTOMATIC_ATTEMPTS + 2, AUTOMATIC_ATTEMPTS], [@delivery.attempt_count, @delivery.automatic_attempt_count]
     assert_equal 1, @endpoint.reload.consecutive_failed_deliveries
     assert_empty delivery_jobs
   end
@@ -165,7 +166,7 @@ class Webhooks::Outgoing::DeliveryRedeliveryTest < ActiveSupport::TestCase
     @endpoint.update!(url: current_url)
     stub_request(:post, current_url).to_return(status: 200)
 
-    assert_equal :queued, request_redelivery(7)
+    assert_equal :queued, request_redelivery(AUTOMATIC_ATTEMPTS)
     assert_equal current_url, @delivery.reload.endpoint_url
     perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
 
@@ -217,7 +218,7 @@ class Webhooks::Outgoing::DeliveryRedeliveryTest < ActiveSupport::TestCase
 
     travel 2.days
     stub_request(:post, URL).to_return(status: 200)
-    assert_equal :queued, request_redelivery(7)
+    assert_equal :queued, request_redelivery(history.size)
     perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
 
     assert_requested(:post, URL, times: 1) do |request|
@@ -233,8 +234,8 @@ class Webhooks::Outgoing::DeliveryRedeliveryTest < ActiveSupport::TestCase
     @delivery.reload
     assert_equal @event, @delivery.event
     assert @delivery.delivered?
-    assert_equal history, stored_attempts.first(7), "earlier attempts are kept unchanged"
-    assert_equal [8, 200], stored_attempts.last.last(2)
+    assert_equal history, stored_attempts.first(history.size), "earlier attempts are kept unchanged"
+    assert_equal [history.size + 1, 200], stored_attempts.last.last(2)
     assert_equal 0, @endpoint.reload.consecutive_failed_deliveries
   end
 
@@ -244,12 +245,12 @@ class Webhooks::Outgoing::DeliveryRedeliveryTest < ActiveSupport::TestCase
     stub_request(:post, URL).to_return(status: 500)
 
     with_automatic_deactivation do
-      request_redelivery(7)
+      request_redelivery(AUTOMATIC_ATTEMPTS)
       perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
     end
 
     assert_requested :post, URL, times: 1
-    assert_equal 8, @delivery.reload.attempt_count
+    assert_equal AUTOMATIC_ATTEMPTS + 1, @delivery.reload.attempt_count
     assert_empty delivery_jobs
     assert_equal 3, @endpoint.reload.consecutive_failed_deliveries
   end
@@ -258,21 +259,38 @@ class Webhooks::Outgoing::DeliveryRedeliveryTest < ActiveSupport::TestCase
     fail_attempts(AUTOMATIC_ATTEMPTS)
     stub_request(:post, URL).to_return(status: 500)
 
-    assert_equal :queued, request_redelivery(7)
-    assert_equal :queued, request_redelivery(7)
+    2.times { assert_equal :queued, request_redelivery(AUTOMATIC_ATTEMPTS) }
     perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
     assert_requested :post, URL, times: 1
 
-    # The page still shows 7 attempts, but there are 8 now.
-    assert_equal :changed, request_redelivery(7)
+    assert_equal :changed, request_redelivery(AUTOMATIC_ATTEMPTS)
     assert_empty delivery_jobs
   end
 
-  test "delivered and duplicate deliveries can't be redelivered" do
-    @delivery.update!(delivered_at: Time.current)
-    refute @delivery.redeliverable?
-    assert_equal :delivered, request_redelivery(0)
+  test "a delivered event can be replayed once per request without losing its success or restarting automatic attempts" do
+    stub_request(:post, URL).to_return({status: 200}, {status: 503}, {status: 204})
+    run_job(0)
+    delivered_at = @delivery.reload.delivered_at
+    assert delivered_at
+    assert @delivery.redeliverable?
 
+    travel 1.hour
+    2.times { assert_equal :queued, request_redelivery(1) }
+    perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
+    assert_equal :changed, request_redelivery(1)
+    assert_equal delivered_at, @delivery.delivered_at
+    assert_equal 1, @delivery.automatic_attempt_count
+    assert_empty delivery_jobs
+    run_job(1)
+    assert_requested :post, URL, times: 2
+
+    assert_equal :queued, request_redelivery(2)
+    perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
+    assert_requested(:post, URL, times: 3) { |request| request.headers[ID_HEADER] == @event.uuid && JSON.parse(request.body) == @event.payload }
+    assert_equal [[200, false], [503, true], [204, true]], @delivery.delivery_attempts.order(:id).pluck(:response_code, :manual)
+  end
+
+  test "marked duplicates can't be redelivered" do
     @delivery = Webhooks::Outgoing::Delivery.create!(endpoint: @endpoint, event: @event, endpoint_url: URL, duplicate_of: @delivery)
     refute @delivery.redeliverable?
     assert_equal :duplicate, request_redelivery(0)
@@ -285,25 +303,25 @@ class Webhooks::Outgoing::DeliveryRedeliveryTest < ActiveSupport::TestCase
     @endpoint.deactivate!
 
     refute @delivery.reload.redeliverable?
-    assert_equal :endpoint_deactivated, request_redelivery(7)
+    assert_equal :endpoint_deactivated, request_redelivery(AUTOMATIC_ATTEMPTS)
     assert_empty delivery_jobs
 
     @endpoint.reactivate!
     assert @delivery.reload.redeliverable?
-    assert_equal :queued, request_redelivery(7)
+    assert_equal :queued, request_redelivery(AUTOMATIC_ATTEMPTS)
 
     # Deactivated again before the queued job runs: nothing is sent.
     @endpoint.deactivate!
     perform_enqueued_jobs(only: Webhooks::Outgoing::DeliveryJob)
     assert_not_requested :post, URL
-    assert_equal 7, @delivery.reload.attempt_count
+    assert_equal AUTOMATIC_ATTEMPTS, @delivery.reload.attempt_count
   end
 
   test "a queued redelivery marks the delivery as recently active, which keeps it from retention" do
     fail_attempts(AUTOMATIC_ATTEMPTS)
     travel 1.day
 
-    assert_equal :queued, request_redelivery(7)
+    assert_equal :queued, request_redelivery(AUTOMATIC_ATTEMPTS)
     assert_in_delta Time.current.to_f, @delivery.reload.updated_at.to_f, 1
   end
 
@@ -388,7 +406,7 @@ class Webhooks::Outgoing::DeliveryRedeliveryTest < ActiveSupport::TestCase
 
     Webhooks::Outgoing::DeliveryJob.perform_now(Webhooks::Outgoing::Delivery.find(@delivery.id))
     assert_not_requested :post, URL
-    assert_equal 7, @delivery.reload.attempt_count
+    assert_equal AUTOMATIC_ATTEMPTS, @delivery.reload.attempt_count
 
     @delivery.update!(delivered_at: Time.current)
     Webhooks::Outgoing::DeliveryJob.perform_now(Webhooks::Outgoing::Delivery.find(@delivery.id))

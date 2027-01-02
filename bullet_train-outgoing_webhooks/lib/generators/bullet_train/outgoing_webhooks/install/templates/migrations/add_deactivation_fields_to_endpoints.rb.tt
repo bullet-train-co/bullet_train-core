@@ -6,6 +6,6 @@ class <%= migration_class_name %> < ActiveRecord::Migration[<%= migration_versio
     add_column :webhooks_outgoing_endpoints, :deactivated_at, :datetime
     add_column :webhooks_outgoing_endpoints, :consecutive_failed_deliveries, :integer, default: 0, null: false
     parent_association = BulletTrain::OutgoingWebhooks.parent_association.to_s.foreign_key.to_sym
-    add_index :webhooks_outgoing_endpoints, [parent_association, :deactivated_at], algorithm: :concurrently
+    add_index :webhooks_outgoing_endpoints, [parent_association, :deactivated_at]<%= concurrent_index_option %>
   end
 end

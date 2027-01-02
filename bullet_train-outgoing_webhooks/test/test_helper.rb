@@ -16,6 +16,8 @@ require "minitest/mock"
 # Tests never use live DNS: every hostname resolves to one public address unless a test overrides the resolver.
 TEST_PUBLIC_IP = "93.184.215.14"
 Rails.configuration.outgoing_webhooks[:resolver] = ->(_hostname) { [TEST_PUBLIC_IP] }
+# Most tests build their own exact delivery history. The ping tests opt in and the standalone apps use the default.
+Rails.configuration.outgoing_webhooks[:automatic_pings_enabled] = false
 
 module OutgoingWebhooksConfigHelper
   # Temporarily merges settings into `config.outgoing_webhooks` for the duration of the block.

@@ -1,5 +1,6 @@
 class Account::Webhooks::Outgoing::DeliveriesController < Account::ApplicationController
   account_load_and_authorize_resource :delivery, through: :endpoint, through_association: :deliveries
+  before_action :load_redelivery_endpoint, only: %i[new_redelivery redeliver_range]
 
   # GET /account/webhooks/outgoing/endpoints/:endpoint_id/deliveries
   # GET /account/webhooks/outgoing/endpoints/:endpoint_id/deliveries.json
@@ -83,7 +84,45 @@ class Account::Webhooks::Outgoing::DeliveriesController < Account::ApplicationCo
     end
   end
 
+  # GET /account/webhooks/outgoing/endpoints/:endpoint_id/deliveries/redeliver_range
+  def new_redelivery
+    @range = Webhooks::Outgoing::RedeliveryRange.new(time_zone: @time_zone)
+  end
+
+  # POST /account/webhooks/outgoing/endpoints/:endpoint_id/deliveries/redeliver_range
+  def redeliver_range
+    @range = Webhooks::Outgoing::RedeliveryRange.new(time_zone: @time_zone,
+      from: params[:from], to: params[:to], include_delivered: params[:include_delivered])
+    if @range.valid?
+      @endpoint.redeliver_events(from: @range.from, to: @range.to, include_delivered: @range.include_delivered, requested_by: current_user)
+      respond_to do |format|
+        format.html { redirect_to [:account, @endpoint], notice: I18n.t("webhooks/outgoing/deliveries.notifications.redelivery.range_queued") }
+        format.json { render json: {result: :queued}, status: :accepted }
+      end
+    else
+      respond_to do |format|
+        format.html { render :new_redelivery, status: :unprocessable_entity }
+        format.json { render json: {result: :invalid_range}, status: :unprocessable_entity }
+      end
+    end
+  end
+
   private
+
+  def load_redelivery_endpoint
+    @endpoint = Webhooks::Outgoing::Endpoint.accessible_by(current_ability).find(params[:endpoint_id])
+    authorize! :update, @endpoint
+    authorize! :read, Webhooks::Outgoing::Delivery
+    @team = @endpoint.try(:team)
+    @time_zone = @team&.time_zone || current_user.time_zone || Time.zone.name
+
+    if @endpoint.deactivated?
+      respond_to do |format|
+        format.html { redirect_to [:account, @endpoint], alert: I18n.t("webhooks/outgoing/deliveries.notifications.redelivery.endpoint_deactivated") }
+        format.json { render json: {result: :endpoint_deactivated}, status: :unprocessable_entity }
+      end
+    end
+  end
 
   # Never trust parameters from the scary internet, only allow the white list through.
   def delivery_params

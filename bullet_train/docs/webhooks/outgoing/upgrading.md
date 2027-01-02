@@ -1,8 +1,16 @@
 # Upgrading Outgoing Webhooks
 
-This guide takes an existing application to the release of `bullet_train-outgoing_webhooks` that adds destination checks, the `webhooks` queue, manual redelivery, secret rotation and encryption, and the current signature. The gem's [changelog](https://github.com/bullet-train-co/bullet_train-core/blob/main/bullet_train-outgoing_webhooks/CHANGELOG.md) lists everything that changed.
+If you've already upgraded `bullet_train-outgoing_webhooks` to 1.47.0, check that receivers can accept [pings](/docs/webhooks/outgoing#pings) and [run the install generator and migrate](#4-run-the-install-generator-and-migrate) to add `retry_schedule_ends_at`. This keeps history cleanup from deleting a delivery while it waits for a receiver's `Retry-After` delay. If you're upgrading from an earlier release, follow the whole guide.
 
-The receivers of your existing endpoints don't have to change anything. Their secrets stay the same, and their webhooks are signed exactly as before.
+Existing secrets and signature headers stay the same. Receivers can also verify [Standard Webhooks signatures](/docs/webhooks/outgoing/signatures#standard-webhooks). The gem's [changelog](https://github.com/bullet-train-co/bullet_train-core/blob/main/bullet_train-outgoing_webhooks/CHANGELOG.md) lists everything that changed.
+
+If you use the account UI, update `bullet_train-themes-tailwind_css` and the `@bullet-train/fields` JavaScript package together and rebuild your assets. The [time range form](/docs/webhooks/outgoing/delivery#redeliver-a-time-range) uses the shared picker to start in the team's time zone and submit each time with its selected offset.
+
+Active endpoints now receive a signed `ping` event when registered, reconfigured or reactivated, regardless of their subscriptions. Receivers should respond with a 2XX status. If they're not ready, set `config.outgoing_webhooks[:automatic_pings_enabled] = false` before deploying. Users can still send a ping manually.
+
+The [default retry schedule](/docs/webhooks/outgoing/delivery#retry-schedule) now allows 10 attempts over about three days. Queued retries keep their scheduled times. Workers use the new delays after the next failure. Deliveries that exhausted all seven attempts before the upgrade can appear pending until the new window ends, but the upgrade doesn't restart them.
+
+If you prune failed deliveries, `config.outgoing_webhooks[:failed_delivery_retention_period]` must exceed the sum of the retry delays (75 hours, 35 minutes and 5 seconds by default). The default `30.days` still works. If you use `2.days` or `3.days`, choose a longer period such as `4.days` before deploying.
 
 Settings written here as `config.outgoing_webhooks[...]` go in `config/application.rb`, or in a file in `config/environments` to set them for one environment only.
 
@@ -53,7 +61,7 @@ bin/rails db:migrate
 
 The generator writes the gem's migrations that your application doesn't have yet. It recognizes the ones you have by name, so running it twice writes nothing. Don't use `bin/rails bullet_train_outgoing_webhooks_engine:install:migrations`, which copies migrations you already have.
 
-This release adds seven migrations:
+Check for these migrations:
 
 - `add_duplicate_of_id_to_webhooks_outgoing_deliveries`
 - `add_unique_index_to_webhooks_outgoing_deliveries`
@@ -62,10 +70,13 @@ This release adds seven migrations:
 - `add_secret_rotation_to_webhooks_outgoing_endpoints`
 - `add_signature_version_to_webhooks_outgoing_endpoints`
 - `add_manual_to_webhooks_outgoing_delivery_attempts`
+- `add_retry_schedule_ends_at_to_webhooks_outgoing_deliveries` (new since 1.47.0, for `Retry-After` and history retention)
 
-Between the deploy and the migrations, deliveries to existing endpoints keep going out, but creating endpoints and rotating secrets fail.
+If you've run the 1.47.0 migrations, only `retry_schedule_ends_at` is new. You can create endpoints, send pings and rotate secrets before adding it. Run the migration before pruning history so cleanup keeps deliveries delayed by `Retry-After`.
 
-The indexes are built concurrently, so writes aren't blocked. If an index migration is interrupted, for example by a statement timeout, run it again.
+On older installations, deliveries to existing endpoints continue. Creating endpoints and rotating secrets require `webhook_secret_last4`. Rotation also requires the secret rotation columns.
+
+On PostgreSQL the indexes are built concurrently, so writes aren't blocked. If an index migration is interrupted, for example by a statement timeout, run it again.
 
 ### 5. Mark duplicate deliveries, if the migration asks you to
 If your database has more than one delivery for the same event and endpoint, `add_unique_index_to_webhooks_outgoing_deliveries` prints a warning and skips the index instead of failing. Bullet Train Outgoing Webhooks doesn't create such duplicates itself, so expect this only if your own code creates deliveries or calls `Event#deliver`. It is still recorded as run, so check its output. If you see the warning:
@@ -121,12 +132,12 @@ Secret values don't change, so receivers notice nothing.
 ## After You Deploy
 
 ### 7. Tell your users
-- **A secret can no longer be viewed.** Existing endpoints keep working, but their pages and the API show only the last 4 characters of a secret. Anyone who didn't store theirs rotates it.
+- **Save the secret when you see it.** The endpoint page shows the full secret once after you create the endpoint, rotate its secret or restore the previous one. After that, you see only the last four characters. If you lose the secret, [rotate it](/docs/webhooks/outgoing/secrets#rotating-a-secret).
 - **Endpoints that keep failing are now deactivated.** This used to be opt-in. An endpoint is marked once 50 deliveries in a row have used every attempt, and deactivated when another one does at least 3 days later, so no endpoint is deactivated sooner than 3 days after the upgrade. The team's primary contact is emailed both times. Check that the wording of `Webhooks::Outgoing::EndpointMailer`'s views suits your customers. To keep sending to failing endpoints, set `config.outgoing_webhooks[:automatic_endpoint_deactivation_enabled] = false`.
 
 ### 8. Check your own code
 - **API clients that read a secret.** The API returns `webhook_secret` only when an endpoint is created and when its secret is rotated. Index and show return `webhook_secret_last4`. `Endpoint#as_json` no longer includes the secret.
-- **Rotating a secret is authorized.** It needs `manage` on the endpoint. Before, anyone who could load the endpoint could rotate its secret.
+- **Rotating a secret requires `rotate_secret` on the endpoint.** `manage` includes this permission. Before, anyone who could load the endpoint could rotate its secret.
 - **Event types that don't exist.** An endpoint can no longer be saved with them, and the API answers 422. Endpoints that already have them keep working, and are only refused when their event types change.
 - **A translation key.** If you override `webhooks/outgoing/deliveries.show.section`, rename the key to `section_html`.
 - **`Team#mark_for_destruction`.** It is Active Record's own method again. If you call it to set `being_destroyed`, call `flag_as_being_destroyed` instead.
@@ -140,6 +151,10 @@ Secret values don't change, so receivers notice nothing.
 ## Rolling Back
 If you have to go back to the previous version of the gem:
 
-- Keep a worker on the `webhooks` queue. Jobs that are already on it, including retries scheduled up to 24 hours ahead, wait there until a worker consumes it.
-- If any secrets were encrypted, run `bin/rails bullet_train:outgoing_webhooks:decrypt_webhook_secrets` first. The previous version signs with whatever is stored.
+- Wait for pending bulk redeliveries to finish before rolling back to a version without `BulkRedeliveryJob`.
+- Keep a worker on the `webhooks` queue. Jobs that are already on it, including scheduled retries, wait there until a worker consumes it.
+
+Only if you're rolling back to a version before 1.47.0:
+
+- If any secrets were encrypted, run `bin/rails bullet_train:outgoing_webhooks:decrypt_webhook_secrets` first. Older versions sign with whatever is stored.
 - Endpoints created since the upgrade go back to the legacy signature, which `Signature.verify_request` also accepts.

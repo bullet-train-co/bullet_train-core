@@ -54,6 +54,9 @@
 
   <% box.actions do %>
     <% unless hide_actions %>
+      <% if deliveries.any? && endpoint.active? && can?(:update, endpoint) && can?(:read, Webhooks::Outgoing::Delivery) %>
+        <%= link_to t('.buttons.redeliver_range'), redeliver_range_account_webhooks_outgoing_endpoint_deliveries_path(endpoint), class: first_button_primary(:delivery) %>
+      <% end %>
       <% unless hide_back %>
         <%= link_to t('global.buttons.back'), [:account, context], class: "#{first_button_primary(:delivery)} back" %>
       <% end %>

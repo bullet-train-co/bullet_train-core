@@ -41,7 +41,7 @@ class Webhooks::Outgoing::DeliveryAttemptHistoryTest < ActiveSupport::TestCase
     endpoint = @delivery.endpoint
     create_delivery_attempts(@delivery, 2)
     exhausted = create_delivery(endpoint: endpoint, event: create_event(subject: @team))
-    create_delivery_attempts(exhausted, 7)
+    create_delivery_attempts(exhausted, exhausted.max_attempts)
     untried = create_delivery(endpoint: endpoint, event: create_event(subject: @team))
 
     statements = []
@@ -59,7 +59,7 @@ class Webhooks::Outgoing::DeliveryAttemptHistoryTest < ActiveSupport::TestCase
     assert_empty statements.grep(/"webhooks_outgoing_delivery_attempts"\.\*/)
     statuses = listed.index_by(&:id).values_at(@delivery.id, exhausted.id, untried.id)
       .map { |delivery| [delivery.attempt_count, delivery.still_attempting?, delivery.failed?, delivery.not_attempted?] }
-    assert_equal [[2, true, false, false], [7, false, true, false], [0, true, false, true]], statuses
+    assert_equal [[2, true, false, false], [exhausted.max_attempts, false, true, false], [0, true, false, true]], statuses
   end
 
   test "the attempt count does not depend on which attempts were preloaded" do
@@ -69,7 +69,7 @@ class Webhooks::Outgoing::DeliveryAttemptHistoryTest < ActiveSupport::TestCase
 
     assert_equal 1, filtered.delivery_attempts.size
     assert_equal 3, filtered.attempt_count
-    assert_equal 5.minutes, filtered.next_reattempt_delay
+    assert_equal Webhooks::Outgoing::Delivery::ATTEMPT_SCHEDULE[3], filtered.next_reattempt_delay
   end
 
   test "a new attempt is numbered after the highest stored number, also after an attempt was deleted" do

@@ -34,7 +34,11 @@ module Webhooks::Outgoing::EventSupport
   end
 
   def endpoints
-    endpoints = send(BulletTrain::OutgoingWebhooks.parent_association).webhooks_outgoing_endpoints.where(api_version: api_version).listening_for_event_type_id(event_type_id)
+    endpoints = send(BulletTrain::OutgoingWebhooks.parent_association).webhooks_outgoing_endpoints
+    # A ping goes only to the endpoint it tests, regardless of what it or any other endpoint subscribes to.
+    return endpoints.where(id: subject_id) if event_type_id == Webhooks::Outgoing::EventType::PING
+
+    endpoints = endpoints.where(api_version: api_version).listening_for_event_type_id(event_type_id)
 
     case subject_type
     when "Scaffolding::AbsolutelyAbstract::CreativeConcept"

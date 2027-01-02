@@ -20,7 +20,7 @@ class AddUniqueIndexToWebhooksOutgoingDeliveries < ActiveRecord::Migration[7.0]
   def up
     return if valid_index?(INDEX_NAME)
     # A failed or interrupted concurrent build leaves an invalid index, which enforces nothing.
-    remove_index TABLE, name: INDEX_NAME, algorithm: :concurrently, if_exists: true
+    down if connection.adapter_name == "PostgreSQL"
 
     if (pairs = duplicate_pairs) > 0
       say "WARNING: #{pairs} endpoint/event pairs have more than one delivery, so the unique index " \
@@ -28,22 +28,27 @@ class AddUniqueIndexToWebhooksOutgoingDeliveries < ActiveRecord::Migration[7.0]
       return
     end
 
-    add_index TABLE, [:endpoint_id, :event_id], unique: true, where: "duplicate_of_id IS NULL", name: INDEX_NAME,
-      algorithm: :concurrently
+    if connection.supports_partial_index?
+      add_index TABLE, [:endpoint_id, :event_id], unique: true, where: "duplicate_of_id IS NULL", name: INDEX_NAME,
+        algorithm: (:concurrently if connection.adapter_name == "PostgreSQL")
+    else
+      add_index TABLE, [:endpoint_id, :canonical_event_id], unique: true, name: INDEX_NAME
+    end
   rescue ActiveRecord::RecordNotUnique
-    remove_index TABLE, name: INDEX_NAME, algorithm: :concurrently, if_exists: true
+    down if connection.adapter_name == "PostgreSQL"
     say "WARNING: a delivery for the same endpoint and event was created while the unique index #{INDEX_NAME} " \
       "was being built, so the index was NOT added and no rows were changed. #{NEXT_STEPS}"
   end
 
   def down
-    remove_index TABLE, name: INDEX_NAME, algorithm: :concurrently, if_exists: true
+    remove_index TABLE, name: INDEX_NAME, algorithm: (:concurrently if connection.adapter_name == "PostgreSQL"), if_exists: true
   end
 
   private
 
   # IndexDefinition#valid? needs Rails 7.1, so this asks PostgreSQL. nil when the index doesn't exist.
   def valid_index?(name)
+    return connection.index_name_exists?(TABLE, name) unless connection.adapter_name == "PostgreSQL"
     connection.select_value("SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass(#{connection.quote(name)})")
   end
 

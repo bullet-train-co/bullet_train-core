@@ -4,7 +4,7 @@ class <%= migration_class_name %> < ActiveRecord::Migration[<%= migration_versio
       t.integer :event_type_id
       t.<%= subject_key_type %> :subject_id
       t.string :subject_type
-      t.jsonb :body
+      t.<%= json_type %> :body
 
       t.timestamps
     end

@@ -18,9 +18,11 @@ For purposes of this example we'll assume that the shared secret is accessible t
 
 ### Bullet Train apps receiving webhooks from another Bullet Train app
 
-In this case you can make direct use of the `BulletTrain::OutgoingWebhooks::Signature` class that comes with your Bullet Train installation.
+`BulletTrain::OutgoingWebhooks::Signature.verify_request` checks the sender's [Bullet Train headers](/docs/webhooks/outgoing/signatures#bullet-train-headers) by default. It accepts both current and legacy signatures. If the sender uses a different header namespace, pass it as `namespace:`.
 
-In the app that's going to be receiving the webhooks you'd do something like this:
+To check only [Standard Webhooks headers](/docs/webhooks/outgoing/signatures#standard-webhooks), pass `standard: true` instead.
+
+In the receiving app, generate the endpoint:
 
 ```
 rails generate super_scaffold:incoming_webhooks OtherBulletTrainApp
@@ -39,32 +41,37 @@ def verify_authenticity
 end
 ```
 
+### Other apps receiving webhooks from a Bullet Train app
+
+Use a [Standard Webhooks library](https://github.com/standard-webhooks/standard-webhooks#reference-implementations) for your language. Give it the endpoint's secret, the request body exactly as received and the `Webhook-Id`, `Webhook-Timestamp` and `Webhook-Signature` headers. Verify the signature before processing the event.
+
 ### Other Rails apps receiving webhooks from a Bullet Train app
 
-In this case you can use rails scaffolding to generate a route and controller for handling your webhook:
-
-```
-rails g controller BulletTrainWebhooks create
-```
-
-You'll also want to copy Bullet Train's `BulletTrain::OutgoingWebhooks::Signature` class into your project. [You can find the current implementation here.](https://github.com/bullet-train-co/bullet_train-core/blob/main/bullet_train-outgoing_webhooks/lib/bullet_train/outgoing_webhooks/signature.rb)
-
-After adding `BulletTrain::OutgoingWebhooks::Signature` to your project you can edit `app/controllers/bullet_train_webhooks_controller.rb` to add a `before_action :verify_authenticity` call that looks like this:
+Add `gem "standardwebhooks"` to your `Gemfile` and run `bundle install`. Route the webhook's `POST` request to a controller that verifies `request.raw_post`:
 
 ```ruby
-before_action :verify_authenticity, only: [:create]
+# config/routes.rb
+post "/webhooks/bullet_train", to: "bullet_train_webhooks#create"
 
-def verify_authenticity
-  unless BulletTrain::OutgoingWebhooks::Signature.verify_request(request, ENV["BULLET_TRAIN_WEBHOOK_SECRET"])
-    # Respond with an error code and message that you usually have for non-existent endpoints.`
-    render json: {error: "Not found"}, status: :not_found
+# app/controllers/bullet_train_webhooks_controller.rb
+class BulletTrainWebhooksController < ActionController::API
+  def create
+    webhook = StandardWebhooks::Webhook.new(ENV.fetch("BULLET_TRAIN_WEBHOOK_SECRET"))
+    event = webhook.verify(request.raw_post, {
+      "webhook-id" => request.headers["Webhook-Id"],
+      "webhook-timestamp" => request.headers["Webhook-Timestamp"],
+      "webhook-signature" => request.headers["Webhook-Signature"]
+    })
+
+    # Process the verified event here.
+    head :ok
+  rescue StandardWebhooks::WebhookVerificationError
+    head :bad_request
   end
 end
 ```
 
-## Other apps receiving webhooks from a Bullet Train app
-
-Apps in other languages and frameworks will need to port the code from `bullet_train-core/bullet_train-outgoing_webhooks/lib/bullet_train/outgoing_webhooks/signature.rb` in this particular language/framework similarly to how it's described in the previous section for Rails apps. You would need to provide the verification code to your users or ask them to take the example of the `signature.rb` Ruby code. If you do so, please let us know so we can add more tried and tested examples here.
+The library returns the verified JSON as a Ruby hash. Use `event.fetch("event_id")` to [avoid processing the same event twice](/docs/webhooks/outgoing/signatures#replays-and-duplicate-events).
 
 ## Other, less secure, ways to verify authenticity
 

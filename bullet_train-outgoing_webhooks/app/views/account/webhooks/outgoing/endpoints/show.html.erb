@@ -28,7 +28,7 @@
           <% end %>
 
           <%= render 'shared/attributes/belongs_to', attribute: :scaffolding_absolutely_abstract_creative_concept if @endpoint.has_attribute?(:scaffolding_absolutely_abstract_creative_concept_id) %>
-          <%= render 'account/webhooks/outgoing/endpoints/webhook_secret', endpoint: @endpoint, visibility: @webhook_secret_visibility, help: true %>
+          <%= render 'account/webhooks/outgoing/endpoints/webhook_secret', endpoint: @endpoint, visibility: @webhook_secret_visibility %>
           <%= render 'account/webhooks/outgoing/endpoints/signature_method', endpoint: @endpoint %>
           <% if @endpoint.webhook_secret_rotated_at %>
             <%= render 'shared/attributes/date_and_time', attribute: :webhook_secret_rotated_at %>
@@ -42,8 +42,10 @@
 
       <% box.actions do %>
         <%= link_to t('.buttons.edit'), [:edit, :account, @endpoint], class: first_button_primary if can? :edit, @endpoint %>
-        <%= button_to t('.buttons.destroy'), [:account, @endpoint], method: :delete, class: first_button_primary, data: { turbo_confirm: t('.buttons.confirmations.destroy', model_locales(@endpoint)) } if can? :destroy, @endpoint %>
-        <%= link_to t('global.buttons.back'), [:account, @parent, :webhooks_outgoing_endpoints], class: first_button_primary %>
+        <% if @endpoint.active? && can?(:update, @endpoint) %>
+          <%= button_to t('.buttons.ping'), [:ping, :account, @endpoint], method: :post, class: first_button_primary,
+            data: {turbo_submits_with: t('.buttons.pinging')} %>
+        <% end %>
         <% if @endpoint.legacy_signature? && @endpoint.has_attribute?(:signature_version) && can?(:edit, @endpoint) %>
           <%=
             button_to t('.buttons.upgrade_signature'),
@@ -53,33 +55,33 @@
           %>
         <% end %>
         <% if can? :rotate_secret, @endpoint %>
-          <%=
-            button_to t('.buttons.rotate_secret'),
-              rotate_secret_account_webhooks_outgoing_endpoint_path(@endpoint),
-              method: :post, class: first_button_primary,
-              data: { turbo_confirm: t('.buttons.confirmations.rotate_secret', model_locales(@endpoint)) }
-          %>
-          <%=
-            button_to t('.buttons.rotate_secret_and_revoke'),
-              rotate_secret_account_webhooks_outgoing_endpoint_path(@endpoint, revoke_previous: 1),
-              method: :post, class: first_button_primary,
-              data: { turbo_confirm: t('.buttons.confirmations.rotate_secret_and_revoke', model_locales(@endpoint)) }
-          %>
-          <% if @endpoint.previous_webhook_secret_active? %>
+          <div class="inline-flex flex-wrap gap-x">
             <%=
-              button_to t('.buttons.rollback_secret'),
-                rollback_secret_account_webhooks_outgoing_endpoint_path(@endpoint),
+              button_to t('.buttons.rotate_secret'),
+                rotate_secret_account_webhooks_outgoing_endpoint_path(@endpoint),
                 method: :post, class: first_button_primary,
-                data: { turbo_confirm: t('.buttons.confirmations.rollback_secret', model_locales(@endpoint)) }
+                data: { turbo_confirm: t('.buttons.confirmations.rotate_secret', model_locales(@endpoint)) }
             %>
-            <%=
-              button_to t('.buttons.revoke_previous_secret'),
-                revoke_previous_secret_account_webhooks_outgoing_endpoint_path(@endpoint),
-                method: :post, class: first_button_primary,
-                data: { turbo_confirm: t('.buttons.confirmations.revoke_previous_secret', model_locales(@endpoint)) }
-            %>
-          <% end %>
+            <% if @endpoint.previous_webhook_secret_active? %>
+              <%=
+                button_to t('.buttons.rollback_secret'),
+                  rollback_secret_account_webhooks_outgoing_endpoint_path(@endpoint),
+                  method: :post, class: first_button_primary,
+                  data: { turbo_confirm: t('.buttons.confirmations.rollback_secret', model_locales(@endpoint)) }
+              %>
+              <%=
+                button_to t('.buttons.revoke_previous_secret'),
+                  revoke_previous_secret_account_webhooks_outgoing_endpoint_path(@endpoint),
+                  method: :post, class: first_button_primary,
+                  data: { turbo_confirm: t('.buttons.confirmations.revoke_previous_secret', model_locales(@endpoint)) }
+              %>
+            <% end %>
+          </div>
         <% end %>
+        <div class="inline-flex flex-wrap gap-x">
+          <%= button_to t('.buttons.destroy'), [:account, @endpoint], method: :delete, class: first_button_primary, data: { turbo_confirm: t('.buttons.confirmations.destroy', model_locales(@endpoint)) } if can? :destroy, @endpoint %>
+          <%= link_to t('global.buttons.back'), [:account, @parent, :webhooks_outgoing_endpoints], class: first_button_primary %>
+        </div>
       <% end %>
     <% end %>
 

@@ -1,11 +1,13 @@
+require "base64"
+
 module BulletTrain
   module OutgoingWebhooks
     # Provides methods for webhook signatures. This module also serves as an
     # example that can be used by receiving applications to verify webhook
     # authenticity; it works without Rails configuration when you pass the options explicitly.
     #
-    # Each endpoint signs with one method (`Webhooks::Outgoing::Endpoint#signature_version`), always in the
-    # `<namespace>-Signature` header:
+    # Alongside Standard Webhooks' `Webhook-Signature`, each endpoint signs with one Bullet Train method
+    # (`Webhooks::Outgoing::Endpoint#signature_version`) in the `<namespace>-Signature` header:
     #
     # - Current (every endpoint created from this version on): "v2=<hex>" for each active secret, comma separated, where
     #   each <hex> is the HMAC-SHA256 of "#{event_id}.#{timestamp}.#{body}". It covers the event ID (the
@@ -72,7 +74,7 @@ module BulletTrain
         signature_header.to_s.lstrip.start_with?(CURRENT_PREFIX)
       end
 
-      # A Rails controller helper example to verify webhook requests signed with either method.
+      # A Rails controller helper example. Verify only the chosen headers, never fall back to another signature.
       #
       # @param request [ActionDispatch::Request] The Rails request object.
       # @param secret [String, Array<String>] The webhook secret(s) shared with the sender.
@@ -80,10 +82,12 @@ module BulletTrain
       #   once within the tolerance window and replays are rejected.
       # @param namespace [String] The header namespace; defaults to the sender's configuration when available.
       # @param require_current_signature [Boolean] Reject requests signed with the legacy method.
+      # @param standard [Boolean] Verify the Standard Webhooks headers instead of the namespaced ones.
       # @return [Boolean] True if the signature is valid, false otherwise.
-      def self.verify_request(request, secret, replay_store: nil, namespace: nil, require_current_signature: false, tolerance: nil, future_tolerance: nil)
+      def self.verify_request(request, secret, replay_store: nil, namespace: nil, require_current_signature: false, standard: false, tolerance: nil, future_tolerance: nil)
         return false if request.blank? || secret.blank?
 
+        namespace = "Webhook" if standard
         namespace ||= config_value(:webhook_headers_namespace, "X-Webhook-Bullet-Train")
         timestamp = request.headers["#{namespace}-Timestamp"]
         id = request.headers["#{namespace}-Id"]
@@ -91,7 +95,16 @@ module BulletTrain
         payload = request.raw_post
         options = {tolerance: tolerance, future_tolerance: future_tolerance}
 
-        valid = if current?(signature)
+        valid = if standard
+          return false if payload.blank? || signature.blank? || id.blank? || id.include?(".")
+          return false unless fresh?(timestamp, **options, now: Time.now)
+
+          candidates = signature.split
+          Array(secret).compact_blank.any? do |s|
+            expected = standard_signature(payload, s, id: id, timestamp: timestamp)
+            candidates.any? { |candidate| secure_compare(expected, candidate) }
+          end
+        elsif current?(signature)
           verify_current(payload, signature, timestamp, id, secret, **options)
         elsif !require_current_signature
           verify(payload, signature, timestamp, secret, **options)
@@ -118,6 +131,19 @@ module BulletTrain
           secrets.map { |s| "#{CURRENT_PREFIX}#{sign("#{id}.#{timestamp}.#{body}", s)}" }.join(",")
         end
         {timestamp: timestamp, signature: signature}
+      end
+
+      # Standard Webhooks SDKs decode the secret as Base64 with an optional whsec_ prefix. The default
+      # 64 hex characters are already valid Base64. Custom prefixes outside that alphabet use raw bytes.
+      def self.standard_signature(body, secret, id:, timestamp:)
+        key = begin
+          Base64.strict_decode64(secret.delete_prefix("whsec_"))
+        rescue ArgumentError
+          secret
+        end
+        raise ArgumentError, "Missing signing key" if key.empty?
+        digest = OpenSSL::HMAC.digest("SHA256", key, "#{id}.#{timestamp}.#{body}")
+        "v1,#{Base64.strict_encode64(digest)}"
       end
 
       # Algorithm to generate the legacy signature. Kept for existing callers.

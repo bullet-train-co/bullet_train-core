@@ -6,7 +6,7 @@
       <% box.description do %>
         <%= t('.description').html_safe %>
         <%= t('.manage_description') if can? :manage, @delivery %>
-        <%= t('.redelivery_blocked_by_deactivation') if !@delivery.delivered? && @delivery.endpoint.deactivated? && can?(:update, @delivery.endpoint) %>
+        <%= t('.redelivery_blocked_by_deactivation') if @delivery.endpoint.deactivated? && can?(:update, @delivery.endpoint) %>
       <% end %>
 
       <% box.body do %>
